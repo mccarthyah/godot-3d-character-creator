@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write
     steps:
       - uses: actions/checkout@v4
 
@@ -40,24 +39,15 @@ jobs:
         run: |
           curl -L --fail --retry 3 -o /tmp/templates.tpz \
             https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
-          unzip -q -o /tmp/templates.tpz -d ~/.local/share/godot/export_templates/4.7.2.stable
-          ls ~/.local/share/godot/export_templates/4.7.2.stable
+          mkdir -p ~/.local/share/godot/export_templates/4.7.stable
+          unzip -q -o /tmp/templates.tpz -d ~/.local/share/godot/export_templates/4.7.stable
+          ls ~/.local/share/godot/export_templates/4.7.stable
 
       - name: Export Web
         run: |
           mkdir -p build/web
           set -o pipefail
           /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
-
-      - name: Report export failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Web export failure" \
-            --body-file build/export.log || true
 
       - name: Upload export log
         if: always()
