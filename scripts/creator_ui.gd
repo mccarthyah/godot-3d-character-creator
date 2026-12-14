@@ -6,7 +6,14 @@ extends Control
 signal params_changed(params: CharacterParams)
 signal reset_view_requested()
 signal face_view_requested()
+signal hands_view_requested()
+signal feet_view_requested()
 
+const Wardrobe = preload("res://scripts/wardrobe_catalog.gd")
+const DYES: Array[Color] = [Color("ad2149"), Color("da6b29"), Color("dbac45"), Color("237658"),
+	Color("16888d"), Color("334d8f"), Color("6640a7"), Color("232339")]
+const LEATHERS: Array[Color] = [Color("202039"), Color("563228"), Color("a65b2f"), Color("ebdcca"),
+	Color("ad2149"), Color("237658"), Color("334d8f"), Color("6640a7")]
 const PANEL_RIGHT := 0.27
 const SECTION_COLOR := Color("70d6cd")
 const TEXT_COLOR := Color(0.84, 0.87, 0.93)
@@ -15,8 +22,9 @@ const PRIMARY_COLOR := Color("14757c")
 const PRIMARY_HOVER := Color("16888d")
 const PRIMARY_PRESSED := Color("106068")
 
-const PREVIEWS := ["idle", "walk", "jump", "crouch", "wave", ""]
-const SHORTCUTS := [KEY_1, KEY_3, KEY_4, KEY_5, KEY_2, KEY_0]
+const PREVIEWS := ["idle", "walk", "jump", "crouch", "wave", "fight_idle"] + Character.Motion.STRIKES + [""]
+const SHORTCUTS := [KEY_1, KEY_3, KEY_4, KEY_5, KEY_2, KEY_F, KEY_J, KEY_K, KEY_L, KEY_U,
+	KEY_Z, KEY_X, KEY_C, KEY_0]
 var _motion_buttons: Dictionary = {}
 var _character: Character = null
 var _params := CharacterParams.new()
@@ -98,11 +106,19 @@ func _build() -> void:
 	scroll.add_child(_content)
 
 	_build_header()
+	_section("Wardrobe")
+	_wardrobe_row("Hat", "hat", Wardrobe.HATS)
+	_wardrobe_row("Outfit", "outfit", Wardrobe.OUTFITS)
+	_wardrobe_row("Cape", "cape", Wardrobe.CAPES)
+	_wardrobe_row("Shoes", "footwear", Wardrobe.FOOTWEAR)
+	_wardrobe_row("Gloves", "gloves", Wardrobe.GLOVES)
+	_wardrobe_row("Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
+	_option("Eyewear", "accessory", ["None", "Glasses"], ["none", "glasses"])
+	_build_outfit_section()
 	_build_body_section()
 	_build_skin_section()
 	_build_hair_section()
 	_build_face_section()
-	_build_outfit_section()
 	_build_preset_section()
 	_build_footer()
 	_build_motion_panel()
@@ -114,8 +130,8 @@ func _build_motion_panel() -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	panel.offset_left = -183
 	panel.offset_right = -26
-	panel.offset_top = 32
-	panel.add_theme_constant_override("separation", 7)
+	panel.offset_top = 26
+	panel.add_theme_constant_override("separation", 6)
 	add_child(panel)
 	var title := Label.new()
 	title.text = "ANIMATIONS"
@@ -124,10 +140,16 @@ func _build_motion_panel() -> void:
 	panel.add_child(title)
 	for i in PREVIEWS.size():
 		var clip: String = PREVIEWS[i]
+		if clip == "fight_idle":
+			var heading := Label.new()
+			heading.text = "FIGHT"
+			heading.add_theme_font_size_override("font_size", 14)
+			heading.add_theme_color_override("font_color", SECTION_COLOR)
+			panel.add_child(heading)
 		var caption := "Stop" if clip.is_empty() else clip.capitalize()
 		var button := _button(caption, _preview.bind(clip))
 		button.name = caption
-		button.custom_minimum_size = Vector2(0, 40)
+		button.custom_minimum_size = Vector2(0, 38)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
@@ -213,16 +235,19 @@ func _build_hair_section() -> void:
 func _build_face_section() -> void:
 	_section("Face")
 	_color("Eye color", "eye_color", Palettes.EYES)
-	_option("Accessories", "accessory", ["None", "Glasses", "Cap"],
-			["none", "glasses", "cap"])
 
 
 func _build_outfit_section() -> void:
-	_section("Outfit")
-	_color("Top", "top_color", Palettes.TOPS)
-	_color("Bottom", "bottom_color", Palettes.BOTTOMS)
+	_section("Colours & fit")
+	_color("Fabric", "top_color", Palettes.TOPS)
+	_color("Contrast", "bottom_color", Palettes.BOTTOMS)
+	_color("Hat", "hat_color", DYES)
+	_color("Cape", "cape_color", DYES)
+	_color("Shoes", "shoe_color", LEATHERS)
+	_color("Gloves", "glove_color", LEATHERS)
+	_color("Beard", "beard_color", Palettes.HAIR)
 	_slider("Sleeve length", 0.0, 1.0, 0.01, "sleeve_length", "%.0f%%")
-	_slider("Pants length", 0.0, 1.0, 0.01, "bottom_length", "%.0f%%")
+	_slider("Hem length", 0.0, 1.0, 0.01, "bottom_length", "%.0f%%")
 
 
 func _build_preset_section() -> void:
@@ -243,6 +268,13 @@ func _build_preset_section() -> void:
 	_content.add_child(_status_label)
 
 
+func _inspect_hands() -> void:
+	# Raised or swinging hands can be outside the close-up frame.
+	if _character.is_playing() and not _character.is_playing("idle"):
+		_character.stop_animation()
+	hands_view_requested.emit()
+
+
 func _build_footer() -> void:
 	var export_button := _button("Export character (.tscn)", Callable(self, "_export_scene"))
 	export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -258,12 +290,14 @@ func _build_footer() -> void:
 	add_child(hint)
 
 	var views := HBoxContainer.new()
-	views.anchor_left = 0.82
+	views.anchor_left = 0.67
 	views.anchor_right = 0.98
 	views.anchor_top = 0.93
 	views.anchor_bottom = 0.98
 	views.add_theme_constant_override("separation", 8)
 	views.add_child(_button("Face", face_view_requested.emit))
+	views.add_child(_button("Hands", _inspect_hands))
+	views.add_child(_button("Feet", feet_view_requested.emit))
 	views.add_child(_button("Full body", reset_view_requested.emit))
 	for button in views.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -335,6 +369,45 @@ func _color(title: String, prop: String, swatches: Array[Color]) -> void:
 		chip.pressed.connect(_on_swatch.bind(prop, swatch))
 		swatch_row.add_child(chip)
 	_content.add_child(swatch_row)
+
+
+func _wardrobe_row(title: String, prop: String, catalog: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size.x = 57
+	row.add_child(label)
+	var values: Array[String] = []
+	values.assign(catalog.keys())
+	var option := OptionButton.new()
+	option.name = prop.capitalize() + "Style"
+	option.fit_to_longest_item = false
+	option.clip_text = true
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for id in values:
+		option.add_item(catalog[id])
+	option.select(values.find(_params.get(prop)))
+	option.item_selected.connect(_on_option.bind(prop, values))
+	var prev := _button("<", _cycle.bind(prop, -1))
+	var next := _button(">", _cycle.bind(prop, 1))
+	for button in [prev, next]:
+		button.custom_minimum_size = Vector2(29, 36)
+		button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
+		button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
+	prev.tooltip_text = "Previous " + title.to_lower()
+	next.tooltip_text = "Next " + title.to_lower()
+	row.add_child(prev)
+	row.add_child(option)
+	row.add_child(next)
+	_content.add_child(row)
+	_options[prop] = {"button": option, "values": values}
+
+
+func _cycle(prop: String, direction: int) -> void:
+	var option: OptionButton = _options[prop].button
+	var index := posmod(option.selected + direction, option.item_count)
+	option.select(index)
+	_on_option(index, prop, _options[prop].values)
 
 
 func _option(title: String, prop: String, labels: Array[String], values: Array[String]) -> void:
@@ -449,13 +522,18 @@ func _randomize() -> void:
 	fresh.bottom_color = outfit[1]
 	fresh.sleeve_length = rng.randf_range(0.15, 1.0)
 	fresh.bottom_length = rng.randf_range(0.55, 1.0)
-	var roll := rng.randf()
-	if roll < 0.55:
-		fresh.accessory = "none"
-	elif roll < 0.85:
-		fresh.accessory = "glasses"
-	else:
-		fresh.accessory = "cap"
+	fresh.accessory = "glasses" if rng.randf() < 0.22 else "none"
+	fresh.hat = Wardrobe.HATS.keys().pick_random()
+	fresh.outfit = Wardrobe.OUTFITS.keys().pick_random()
+	fresh.cape = Wardrobe.CAPES.keys().pick_random() if rng.randf() < 0.56 else "none"
+	fresh.hat_color = fresh.top_color if rng.randf() < 0.5 else DYES.pick_random()
+	fresh.cape_color = DYES.pick_random()
+	fresh.footwear = Wardrobe.FOOTWEAR.keys().pick_random()
+	fresh.gloves = Wardrobe.GLOVES.keys().pick_random() if rng.randf() < 0.65 else "none"
+	fresh.facial_hair = Wardrobe.FACIAL_HAIR.keys().pick_random() if rng.randf() < 0.35 else "none"
+	fresh.shoe_color = LEATHERS.pick_random()
+	fresh.glove_color = fresh.shoe_color if rng.randf() < 0.7 else fresh.top_color
+	fresh.beard_color = fresh.hair_color
 	set_params(fresh)
 	_status_label.text = "Randomized"
 

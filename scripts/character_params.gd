@@ -6,7 +6,8 @@ extends RefCounted
 ## serialized to JSON and handed to the UI or the character builder.
 
 const HAIR_STYLES := ["bald", "short", "bob", "long", "ponytail", "curly"]
-const ACCESSORIES := ["none", "glasses", "cap"]
+const ACCESSORIES := ["none", "glasses"]
+const Wardrobe = preload("res://scripts/wardrobe_catalog.gd")
 
 var height: float = 1.78          # metres, floor to crown of head
 var build: float = 0.5            # 0 = slim, 1 = broad / heavy
@@ -19,7 +20,18 @@ var top_color: Color = Color("138e95")
 var bottom_color: Color = Color("33405e")
 var sleeve_length: float = 1.0    # 0 = sleeveless, 1 = full length
 var bottom_length: float = 1.0     # 0 = shorts, 1 = full trousers
-var accessory: String = "none"     # none | glasses | cap
+var accessory := "none"
+var hat := "none"
+var outfit := "hoodie"
+var cape := "none"
+var footwear := "sneakers"
+var gloves := "none"
+var facial_hair := "none"
+var shoe_color := Color("293147")
+var glove_color := Color("783f30")
+var beard_color := Color("503039")
+var hat_color := Color("6640a7")
+var cape_color := Color("a82652")
 
 
 ## Returns an independent copy so callers can mutate freely.
@@ -37,6 +49,17 @@ func duplicate() -> CharacterParams:
 	copy.sleeve_length = sleeve_length
 	copy.bottom_length = bottom_length
 	copy.accessory = accessory
+	copy.hat = hat
+	copy.outfit = outfit
+	copy.cape = cape
+	copy.footwear = footwear
+	copy.gloves = gloves
+	copy.facial_hair = facial_hair
+	copy.shoe_color = shoe_color
+	copy.glove_color = glove_color
+	copy.beard_color = beard_color
+	copy.hat_color = hat_color
+	copy.cape_color = cape_color
 	return copy
 
 
@@ -49,6 +72,22 @@ func normalize() -> CharacterParams:
 	bottom_length = clampf(bottom_length, 0.0, 1.0)
 	if not hair_style in HAIR_STYLES:
 		hair_style = "short"
+	# In version 1, the baseball cap took the glasses slot.
+	if accessory == "cap":
+		hat = "cap"
+		hat_color = top_color
+	if not hat in Wardrobe.HATS:
+		hat = "none"
+	if not outfit in Wardrobe.OUTFITS:
+		outfit = "hoodie"
+	if not cape in Wardrobe.CAPES:
+		cape = "none"
+	if footwear not in Wardrobe.FOOTWEAR:
+		footwear = "sneakers"
+	if gloves not in Wardrobe.GLOVES:
+		gloves = "none"
+	if facial_hair not in Wardrobe.FACIAL_HAIR:
+		facial_hair = "none"
 	if not accessory in ACCESSORIES:
 		accessory = "none"
 	return self
@@ -56,7 +95,18 @@ func normalize() -> CharacterParams:
 
 func to_dict() -> Dictionary:
 	return {
-		"version": 1,
+		"version": 3,
+		"footwear": footwear,
+		"gloves": gloves,
+		"facial_hair": facial_hair,
+		"shoe_color": shoe_color.to_html(),
+		"glove_color": glove_color.to_html(),
+		"beard_color": beard_color.to_html(),
+		"hat": hat,
+		"cape": cape,
+		"outfit": outfit,
+		"hat_color": hat_color.to_html(),
+		"cape_color": cape_color.to_html(),
 		"height": height,
 		"build": build,
 		"head_size": head_size,
@@ -102,4 +152,15 @@ static func parse(data: Variant) -> CharacterParams:
 		params.bottom_length = float(d["bottom_length"])
 	if d.has("accessory"):
 		params.accessory = str(d["accessory"])
+	params.hat = str(d.get("hat", params.hat))
+	params.outfit = str(d.get("outfit", params.outfit))
+	params.cape = str(d.get("cape", params.cape))
+	params.hat_color = Color.from_string(str(d.get("hat_color", "")), params.hat_color)
+	params.cape_color = Color.from_string(str(d.get("cape_color", "")), params.cape_color)
+	params.footwear = str(d.get("footwear", params.footwear))
+	params.gloves = str(d.get("gloves", params.gloves))
+	params.facial_hair = str(d.get("facial_hair", params.facial_hair))
+	params.shoe_color = Color.from_string(str(d.get("shoe_color", "")), params.shoe_color)
+	params.glove_color = Color.from_string(str(d.get("glove_color", "")), params.glove_color)
+	params.beard_color = Color.from_string(str(d.get("beard_color", "")), params.hair_color)
 	return params.normalize()

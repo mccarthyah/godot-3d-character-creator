@@ -22,7 +22,7 @@ func _run() -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_check(avatar.is_playing("idle"), "Preview should start in idle")
 	_check(not avatar.play_animation("unknown"), "Invalid clip accepted")
-	for clip in ["idle", "walk", "jump", "crouch", "wave"]:
+	for clip: String in Character.Motion.DURATIONS:
 		var anim := player.get_animation(clip)
 		_check(anim != null, "Missing clip " + clip)
 		if anim == null:
@@ -65,6 +65,7 @@ func _run() -> void:
 			if clip == "walk":
 				_check(high - low > 0.012, "Walk has no weight transfer")
 
+	_check_fight_clips(avatar, player)
 	avatar.play_animation("walk")
 	player.advance(0.5)
 	avatar.play_animation("jump")
@@ -74,7 +75,7 @@ func _run() -> void:
 	_check(before.y > 0.5, "Test did not reach jump apex")
 	var copy := avatar.export_copy()
 	_check(is_equal_approx(copy.get_node("Rig/Hips").position.y, Character.Motion.HIP_Y), "Export is airborne")
-	_check(copy.get_node("AnimationPlayer").get_animation_list().size() == 5, "Export lost clips")
+	_check(copy.get_node("AnimationPlayer").get_animation_list().size() == Character.Motion.DURATIONS.size(), "Export lost clips")
 	copy.free()
 	_check(avatar._hips.position.is_equal_approx(before), "Export changed the running pose")
 	player.advance(0.6)
@@ -96,3 +97,56 @@ func _run() -> void:
 		root.push_input(event, true)
 	print("Motion checks finished with %d failures" % failures)
 	quit(1 if failures else 0)
+
+
+func _check_fight_clips(avatar: Character, player: AnimationPlayer) -> void:
+	var guard := player.get_animation("fight_idle")
+	_check(guard.loop_mode == Animation.LOOP_LINEAR, "Guard is not looping")
+	var previous_height := 0.0
+	var scale := avatar.get_params().height
+	for clip in Character.Motion.STRIKES:
+		var anim := player.get_animation(clip)
+		_check(anim.loop_mode == Animation.LOOP_NONE, "Strike loops: " + clip)
+		# The first and last poses must match the guard on every animated joint.
+		for k in guard.get_track_count():
+			var track := anim.find_track(guard.track_get_path(k), guard.track_get_type(k))
+			_check(track >= 0, "Missing guard track in " + clip)
+			if track < 0:
+				continue
+			var rest: Variant = guard.track_get_key_value(k, 0)
+			var last := anim.track_get_key_count(track) - 1
+			for frame in [0, last]:
+				_check(is_same_pose(rest, anim.track_get_key_value(track, frame)), "Guard mismatch in " + clip)
+		avatar.stop_animation()
+		avatar.play_animation(clip)
+		player.advance(0.1)
+		player.seek(0.0, true)
+		var planted: Vector3 = avatar._legs.l.foot.global_position
+		var rear: Vector3 = avatar._legs.r.foot.global_position
+		var hand: Node3D = avatar._arms.l.hand if clip in ["jab", "hook"] else avatar._arms.r.hand
+		var start := hand.global_position
+		var travel := 0.0
+		var drift := 0.0
+		for i in 60:
+			player.seek(anim.length * i / 60.0, true)
+			drift = maxf(drift, planted.distance_to(avatar._legs.l.foot.global_position))
+			if clip not in Character.Motion.KICKS:
+				drift = maxf(drift, rear.distance_to(avatar._legs.r.foot.global_position))
+			travel = maxf(travel, hand.global_position.distance_to(start))
+		_check(drift / scale < 0.002, "%s foot drift %f" % [clip, drift / scale])
+		if clip in Character.Motion.KICKS:
+			player.seek(anim.length * 0.53, true)
+			var height: float = avatar._legs.r.foot.global_position.y / scale
+			_check(height > previous_height + 0.13, "Kick height missing or out of order in " + clip)
+			previous_height = height
+		else:
+			_check(travel / scale > 0.09, "Punch motion too small in " + clip)
+		player.advance(anim.length)
+		_check(avatar.is_playing("fight_idle"), "Strike did not recover to guard: " + clip)
+	avatar.stop_animation()
+
+
+func is_same_pose(a: Variant, b: Variant) -> bool:
+	if a is Quaternion:
+		return absf(a.dot(b)) > 0.99999
+	return a.is_equal_approx(b)

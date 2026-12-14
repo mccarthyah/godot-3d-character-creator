@@ -10,7 +10,7 @@ extends Node3D
 @export var default_yaw_deg: float = 19.0
 @export var default_pitch_deg: float = 6.0
 @export var default_distance: float = 3.8
-@export var min_distance: float = 1.15
+@export var min_distance: float = 0.58
 @export var max_distance: float = 7.5
 @export var min_pitch_deg: float = -10.0
 @export var max_pitch_deg: float = 82.0
@@ -23,7 +23,10 @@ var yaw: float = 0.0
 var pitch: float = 0.0
 var distance: float = 3.8
 var _look_target := Vector3(0.0, 1.02, 0.0)
-var _portrait := false
+enum View { BODY, FACE, HANDS, FEET }
+var _view := View.BODY
+var _height := 1.78
+var _hand_target := Vector3.ZERO
 var _jump_frame := 0.0
 var _frame_tween: Tween
 var _head_y := 1.5
@@ -43,20 +46,24 @@ func _ready() -> void:
 
 
 func frame_avatar(p: CharacterParams) -> void:
-	var zoom := distance / (_portrait_distance if _portrait else default_distance)
-	var pan := _look_target.y - (_head_y if _portrait else look_target_y)
-	look_target_y = 0.498 * p.height
-	_head_y = (1.0 - 0.178 * p.head_size) * p.height
-	_portrait_distance = 1.06 * p.height * p.head_size
-	default_distance = 2.21 * p.height
-	_look_target.y = (_head_y if _portrait else look_target_y) + pan
+	var zoom := distance / _distance()
+	var pan := _look_target - _target()
+	_height = p.height
+	_hand_target = Vector3(0.181 * lerpf(0.85, 1.18, p.build), 0.363, 0.0) * p.height
+	var extra := CharacterParams.Wardrobe.clearance(p.hat) * 0.15 * p.head_size
+	look_target_y = (0.498 + extra * 0.5) * p.height
+	_head_y = (1.0 - 0.178 * p.head_size + extra * 0.5) * p.height
+	_portrait_distance = (1.06 * p.head_size + extra * 2.0) * p.height
+	default_distance = (2.21 + extra * 1.95) * p.height
+	_look_target = _target() + pan
 	position = _look_target
-	distance = clampf((_portrait_distance if _portrait else default_distance) * zoom, min_distance, max_distance)
+	distance = clampf(_distance() * zoom, min_distance, max_distance)
 	_update_camera()
 
 
 func preview_motion(clip: String) -> void:
-	if _portrait and clip in ["walk", "jump", "crouch"]:
+	var full_body := clip in ["walk", "jump", "crouch", "fight_idle"] or clip in Character.Motion.STRIKES
+	if (_view != View.BODY and full_body) or (_view == View.HANDS and clip == "wave"):
 		reset_view()
 	var target := 1.0 if clip == "jump" else 0.0
 	if _frame_tween and _frame_tween.is_valid():
@@ -77,21 +84,43 @@ func set_ui_guard(panel: Control) -> void:
 
 
 func face_view() -> void:
-	_portrait = true
-	yaw = 0.0
-	pitch = 0.0
-	distance = _portrait_distance
-	_look_target = Vector3(0.0, _head_y, 0.0)
-	position = _look_target
-	_update_camera()
+	_focus(View.FACE, 0.0, 0.0)
+
+
+func hands_view() -> void:
+	_focus(View.HANDS, 1.22, 0.1)
+
+
+func feet_view() -> void:
+	_focus(View.FEET, 0.64, 0.27)
 
 
 func reset_view() -> void:
-	_portrait = false
-	yaw = deg_to_rad(default_yaw_deg)
-	pitch = deg_to_rad(default_pitch_deg)
-	distance = default_distance
-	_look_target = Vector3(0.0, look_target_y, 0.0)
+	_focus(View.BODY, deg_to_rad(default_yaw_deg), deg_to_rad(default_pitch_deg))
+
+
+func _target() -> Vector3:
+	match _view:
+		View.FACE: return Vector3.UP * _head_y
+		View.HANDS: return _hand_target
+		View.FEET: return Vector3(0, 0.107, 0.025) * _height
+	return Vector3.UP * look_target_y
+
+
+func _distance() -> float:
+	match _view:
+		View.FACE: return _portrait_distance
+		View.HANDS: return 0.48 * _height
+		View.FEET: return 0.66 * _height
+	return default_distance
+
+
+func _focus(view: View, azimuth: float, elevation: float) -> void:
+	_view = view
+	yaw = azimuth
+	pitch = elevation
+	distance = _distance()
+	_look_target = _target()
 	position = _look_target
 	_update_camera()
 
@@ -101,7 +130,7 @@ func _update_camera() -> void:
 	if camera == null:
 		return
 	var cos_pitch := cos(pitch)
-	var extra := 0.0 if _portrait else _jump_frame
+	var extra := _jump_frame if _view == View.BODY else 0.0
 	var radius := distance * (1.0 + 0.115 * extra)
 	var offset := Vector3.UP * (default_distance * 0.029 * extra)
 	camera.position = offset + radius * Vector3(cos_pitch * sin(yaw), sin(pitch), cos_pitch * cos(yaw))
@@ -154,7 +183,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var up: Vector3 = basis.y
 				var step := distance * pan_sensitivity
 				_look_target += (right * -event.relative.x + up * event.relative.y) * step
-				_look_target.y = clampf(_look_target.y, 0.35, 2.4)
+				_look_target.y = clampf(_look_target.y, 0.04, 2.4)
 				position = _look_target
 				_update_camera()
 

@@ -32,6 +32,12 @@ var _eye_group: Node3D
 var _anim_player: AnimationPlayer
 var _animation_library: AnimationLibrary
 var _details := Details.new()
+var _skirt: Node3D
+var _cape: Node3D
+var _last_outfit := ""
+var _last_cape := ""
+var _last_gloves := ""
+var _last_footwear := ""
 var _last_build := -1.0
 var _last_sleeve := -1.0
 var _last_bottom := -1.0
@@ -44,6 +50,8 @@ func _ready() -> void:
 	_body = _details.group(_chest, "Body")
 	_body.position.y = -Motion.HIP_Y
 	_torso = _details.group(_body, "Torso")
+	_skirt = _details.group(_details.group(_hips, "SkirtPivot"), "Skirt")
+	_cape = _details.group(_details.group(_chest, "CapePivot"), "Cape")
 	_neck_pivot = _details.group(_body, "NeckPivot")
 	_head = _details.group(_neck_pivot, "Head")
 	_eye_group = _details.make_face(_head)
@@ -58,7 +66,8 @@ func _ready() -> void:
 		var thigh := _details.group(_details.group(leg, "LegRest"), "Thigh")
 		var shin := _details.group(thigh, "Shin")
 		var foot := _details.group(shin, "Foot")
-		_legs[side] = {"root": leg, "thigh": thigh, "shin": shin, "foot": foot}
+		_legs[side] = {"root": leg, "thigh": thigh, "shin": shin, "foot": foot,
+			"boot": _details.group(shin, "Boot")}
 	_anim_player = AnimationPlayer.new()
 	_anim_player.name = "AnimationPlayer"
 	add_child(_anim_player)
@@ -99,8 +108,16 @@ func _rebuild() -> void:
 	_head.scale = Vector3.ONE * radius
 	_torso.position.y = 0.39
 	_torso.scale = Vector3(width, (shoulder - 0.39) / 0.273, 0.85 + width * 0.15)
-	if _last_build < 0.0:
-		_details.make_top(_torso)
+	var changed := _last_outfit != params.outfit
+	if changed:
+		_details.make_top(_torso, params.outfit)
+	_skirt.scale.x = width
+	_cape.scale.x = width
+	_cape.get_parent().position.y = shoulder - Motion.HIP_Y - 0.003
+	if changed or _last_bottom != params.bottom_length:
+		_details.clothes.skirt(_skirt, params.outfit, params.bottom_length)
+	if _last_cape != params.cape:
+		_details.capes.build(_cape, params.cape)
 	for side in ["l", "r"]:
 		var s := -1.0 if side == "l" else 1.0
 		var arm: Dictionary = _arms[side]
@@ -115,10 +132,17 @@ func _rebuild() -> void:
 		leg.root.position.x = s * 0.061 * width
 		leg.shin.position.y = -Motion.THIGH
 		leg.foot.position.y = -Motion.SHIN
-		if params.sleeve_length != _last_sleeve:
-			_details.make_arm(arm, s, params.sleeve_length)
-		if params.build != _last_build or params.bottom_length != _last_bottom:
-			_details.make_leg(leg, width, params.bottom_length)
+		if changed or params.sleeve_length != _last_sleeve or params.gloves != _last_gloves:
+			_details.make_arm(arm, s, params)
+		if params.gloves != _last_gloves:
+			_details.make_hand(arm, s, params.gloves)
+		if changed or params.build != _last_build or params.bottom_length != _last_bottom \
+				or params.footwear != _last_footwear:
+			_details.make_leg(leg, width, s, params)
+	_last_gloves = params.gloves
+	_last_footwear = params.footwear
+	_last_outfit = params.outfit
+	_last_cape = params.cape
 	_last_build = params.build
 	_last_sleeve = params.sleeve_length
 	_last_bottom = params.bottom_length
@@ -131,10 +155,13 @@ func _rebuild() -> void:
 func play_animation(clip: String, suspend_blink: bool = false) -> bool:
 	if _animation_library == null or not _animation_library.has_animation(clip):
 		return false
-	if clip not in Motion.ONE_SHOTS:
+	if clip in Motion.STRIKES:
+		_resume = "fight_idle"
+		_resume_blink = suspend_blink
+	elif clip not in Motion.ONE_SHOTS:
 		_resume = clip
 		_resume_blink = suspend_blink
-	elif is_playing(clip):
+	if clip in Motion.ONE_SHOTS and is_playing(clip):
 		_anim_player.seek(0.0, true)
 	_blink_suspended = suspend_blink
 	if suspend_blink:
@@ -142,7 +169,9 @@ func play_animation(clip: String, suspend_blink: bool = false) -> bool:
 		_blink_time = 0.0
 		_eye_group.scale.y = 1.0
 	var blend := 0.24 if clip == "crouch" or is_playing("crouch") else 0.12
-	if not is_playing() and clip == "crouch":
+	if clip in Motion.STRIKES:
+		blend = 0.075
+	if not is_playing() and (clip in Motion.STRIKES or clip in ["crouch", "fight_idle"]):
 		_anim_player.play("idle")
 		_anim_player.advance(0)
 	_anim_player.play(clip, blend)
@@ -185,6 +214,8 @@ func _rest_pose(avatar: Node3D) -> void:
 		var joint := avatar.get_node(idle.track_get_path(track)) as Node3D
 		if idle.track_get_type(track) == Animation.TYPE_POSITION_3D:
 			joint.position = idle.track_get_key_value(track, 0)
+		elif idle.track_get_type(track) == Animation.TYPE_SCALE_3D:
+			joint.scale = idle.track_get_key_value(track, 0)
 		else:
 			joint.quaternion = idle.track_get_key_value(track, 0)
 	avatar.get_node(Motion.NECK + "/Head/Eyes").scale.y = 1.0

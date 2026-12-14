@@ -1,7 +1,7 @@
 # Godot 3D Character Creator
 
 A self-contained 3D character creator built with **Godot 4.7.2**. The avatar is
-assembled entirely from procedural meshes at runtime — there are no imported
+assembled entirely from procedural meshes at runtime - there are no imported
 models, textures or audio files in this repository, so the project opens and
 runs with a clean checkout.
 
@@ -45,30 +45,73 @@ machine.
 | Left mouse drag (outside the panel) | Orbit the camera |
 | Right / middle mouse drag | Pan the look-at point |
 | Mouse wheel | Zoom |
-| Face / Full body | Frame the head or reset the view to the whole character |
+| Face / Hands / Feet | Inspect facial hair, gloves or footwear up close |
+| Full body | Return to the whole character |
 | `Esc` | Release the mouse (and close popups) |
 | `1` | Idle with breathing and a small shift in posture |
 | `2` | Wave once |
 | `3` | Walk in place |
 | `4` | Jump and land |
 | `5` | Hold a crouch |
+| `F` | Fight idle |
+| `J` / `K` | Jab / cross |
+| `L` / `U` | Hook / uppercut |
+| `Z` / `X` / `C` | Low / mid / high kick |
 | `0` | Stop and stand still |
 
 Use the Animations panel or the number keys. The preview starts in idle.
 Jump and wave play once, then return to the previous loop or standing pose.
+The **Fight** buttons work with any outfit. Each strike plays once and
+returns to **Fight Idle**. Select **Idle** or **Stop** to leave the stance.
+Drag to a side view to compare reach and kick height.
 
-Everything else lives in the left panel:
+![Fight stance, punches and kicks](docs/fight-preview.webp)
 
-* **Body** — height, build (shoulder width / bulk) and head size.
-* **Skin** — skin tone swatch row plus a fine-grained colour picker.
-* **Hair** — six styles (bald, short, bob, long, ponytail, curly) and a colour
+[Compare the eight poses](docs/fight-poses.png) - [See the controls](docs/fight-controls.png)
+
+## Wardrobe
+
+Use the arrows to try the next or previous item, or open a list to pick a
+specific style. Hats, outfits, capes, shoes, gloves, facial hair and glasses
+are independent. **Randomize look** includes all seven choices. **Reset** restores the original hoodie.
+
+* [20 new hats](docs/hats.png) include five helmets, five crowns and wreaths,
+  five fantasy hats and five other styles. The baseball cap is still available.
+* [20 new outfits](docs/wardrobe.png) include five robes, five dresses and
+  gowns, five jackets and coats, and five adventure outfits.
+* [Five capes](docs/capes.png) can be layered over any outfit. Drag to see
+  the back. Choose **No cape** to remove the layer.
+* **Shoes** adds [10 footwear styles](docs/footwear.png) alongside the
+  original sneakers, including boots, sandals, slippers and sabatons.
+* **Gloves** adds [10 hand styles](docs/gloves.png) including mittens,
+  fingerless gloves, wraps and gauntlets. Choose **Bare hands** to remove them.
+* **Beard** adds [10 facial hair styles](docs/facial-hair.png) including
+  moustaches, sideburns and braided beards. Choose **Clean shaven** to reset.
+
+Use **Hands** to inspect the right glove. This view stops active gestures and
+movement so the hand stays in frame. **Feet** shows both shoes. Start a walk,
+jump or crouch to return to the full body, or click **Full body**.
+
+**Colours & fit** changes fabric, contrast, hat, cape, shoe, glove and beard
+colours independently. Some styles use the hat dye on plumes or gems. Use **Hem length** to
+adjust a skirt or robe, or trouser length on outfits without a skirt. Robes
+and dresses have fitted leggings. Sleeves adjust separately.
+
+![Hat and outfit combinations](docs/wardrobe.png)
+
+### Other controls
+
+* **Body** - height, build (shoulder width / bulk) and head size.
+* **Skin** - skin tone swatch row plus a fine-grained colour picker.
+* **Hair** - six styles (bald, short, bob, long, ponytail, curly) and a colour
   picker with swatches.
-* **Face** — eye colour and accessories (glasses or a cap).
-* **Outfit** — top and bottom colours, sleeve length (sleeveless → full) and
-  trouser length (shorts → full).
-* **Presets** — save the current look to slot A/B/C and load it again later.
-  Presets live in `user://presets/` and survive editor restarts.
-* **Export character (.tscn)** — packs the generated avatar into a scene file
+* **Face** - eye colour. Glasses are under **Wardrobe**.
+* **Presets** - save the current look to slot A/B/C and load it again later.
+  Presets live in `user://presets/` and survive editor restarts. Older
+  presets with the cap accessory load it as a hat in the original top colour.
+  Presets from before version 3 start with sneakers, bare hands and a clean
+  shave. The initial beard colour comes from the saved hair colour.
+* **Export character (.tscn)** - packs the generated avatar into a scene file
   under `user://` that can be placed in another project.
 
 ## Architecture
@@ -79,6 +122,14 @@ scripts/main.gd               environment, lights, stage, wiring
 scripts/character.gd          proportions, joint pivots and animation library
 scripts/avatar_motion.gd      joint animation and foot placement
 scripts/avatar_details.gd     facial features, hairstyles, accessories and clothing
+scripts/wardrobe_catalog.gd   stable style IDs, labels and camera clearance
+scripts/wardrobe_parts.gd     shared mesh builders and dye materials
+scripts/headwear.gd           helmets, crowns and hats
+scripts/outfits.gd            fitted tops, sleeves, skirts and coat tails
+scripts/capes.gd              pleated cape panels and shoulder details
+scripts/footwear.gd           shoes on the feet and boot shafts on the shins
+scripts/gloves.gd             hand geometry, glove panels and cuffs
+scripts/facial_hair.gd        moustache, beard and sideburn curves
 scripts/character_params.gd   plain-data container for all tweaks
 scripts/mesh_factory.gd       elliptical profiles, tapered curves and primitive meshes
 scripts/material_factory.gd   the handful of StandardMaterial3D looks
@@ -96,8 +147,10 @@ scripts/preset_store.gd       JSON preset persistence in user://
   pieces, so changing eye colour preserves the highlights.
 * Height and head size adjust joint positions and scales. Each arm and leg keeps
   its joint nodes when the user changes sleeve or trouser length.
-* The six hairstyles share a head shape. Changing styles or putting on a cap
-  rebuilds only the hair. Colour changes update shared materials.
+* The hairstyles adapt to open crowns and closed hats. Colour changes
+  update shared materials without regenerating meshes.
+* Skirts follow the hips and capes follow the chest. The animation clips
+  drive their movement without cloth simulation.
 
 ### Animation
 
@@ -113,7 +166,7 @@ Call `play_animation("walk")` on the creator's character node to start a
 loop. Use `stop_animation()` for the neutral pose. The optional second
 argument to `play_animation` suspends blinking while the clip plays.
 
-Exported scenes start in the neutral pose and include all five clips on a
+Exported scenes start in the neutral pose and include all 13 clips on a
 child `AnimationPlayer`. To play a walk and jump from a script on the exported
 root, use the built-in player directly.
 
@@ -126,12 +179,27 @@ func jump() -> void:
     $AnimationPlayer.queue("walk")
 ```
 
-Walk cycles in place. Move the character root with your game controller.
+The fight clips are `fight_idle`, `jab`, `cross`, `hook`, `uppercut`,
+`low_kick`, `mid_kick` and `high_kick`. On exported scenes, queue
+`fight_idle` to reproduce the preview's automatic recovery.
+
+```gdscript
+func strike(clip: StringName) -> void:
+    $AnimationPlayer.play(clip, 0.075)
+    $AnimationPlayer.queue("fight_idle")
+```
+
+These clips provide animation only. Your game controls hit detection,
+damage and movement. Walk cycles in place. Move the character root with your game controller.
 Jump supplies visual lift on the hips. If your physics controller also moves
 the root vertically, account for that lift before using both together.
 
-After importing the project, run the motion checks with
-`godot --headless --script res://tests/avatar_motion_test.gd`.
+After importing the project, run both headless checks.
+
+```bash
+godot --headless --script res://tests/avatar_motion_test.gd
+godot --headless --script res://tests/wardrobe_test.gd
+```
 
 ### Data flow
 
@@ -145,7 +213,7 @@ rebuild per frame at most, which keeps dragging sliders smooth.
   project is portable and tiny.
 * **Deterministic structure.** Bone-free: each limb is a node hierarchy of
   meshes, so clothing and accessories follow the same transforms. The same
-  hierarchy is the animation rig — clips are node transforms, not skinned
+  hierarchy is the animation rig - clips are node transforms, not skinned
   meshes.
 * **User data.** Presets and exported scenes go to `user://`, never into the
   project directory, so builds stay read-only.

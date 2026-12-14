@@ -11,8 +11,14 @@ const ANKLE := 0.069
 const STANCE := 0.018
 const HIP_Y := 0.4005
 const REST_ARM := -0.23
-const DURATIONS := {"idle": 4.0, "walk": 1.0, "jump": 1.05, "crouch": 2.4, "wave": 1.6}
-const ONE_SHOTS := ["jump", "wave"]
+const KICKS := ["low_kick", "mid_kick", "high_kick"]
+const STRIKES := ["jab", "cross", "hook", "uppercut"] + KICKS
+const ONE_SHOTS := ["jump", "wave"] + STRIKES
+const DURATIONS := {
+	"idle": 4.0, "walk": 1.0, "jump": 1.05, "crouch": 2.4, "wave": 1.6,
+	"fight_idle": 1.65, "jab": 0.43, "cross": 0.56, "hook": 0.62, "uppercut": 0.66,
+	"low_kick": 0.68, "mid_kick": 0.78, "high_kick": 0.90
+}
 
 var _clip: Animation
 var _tracks := {}
@@ -26,7 +32,7 @@ func build() -> AnimationLibrary:
 		_clip.length = DURATIONS[key]
 		if key not in ONE_SHOTS:
 			_clip.loop_mode = Animation.LOOP_LINEAR
-		var samples := 40 if key in ["walk", "jump"] else 32
+		var samples := 40 if key in ["walk", "jump"] or key in STRIKES else 32
 		for i in samples + 1:
 			var phase := float(i) / samples
 			_pose(key, phase, phase * _clip.length)
@@ -48,6 +54,9 @@ func _rotate(path: String, t: float, rotation: Quaternion) -> void:
 
 
 func _pose(key: String, phase: float, t: float) -> void:
+	if key == "fight_idle" or key in STRIKES:
+		_fight_pose(key, phase, t)
+		return
 	var cycle := TAU * phase
 	var hips := Vector3(0, HIP_Y, 0)
 	var chest := Vector3.ZERO
@@ -107,6 +116,17 @@ func _pose(key: String, phase: float, t: float) -> void:
 	_clip.position_track_insert_key(_track(CHEST, Animation.TYPE_POSITION_3D), t, Vector3.UP * breath)
 	_rotate(CHEST, t, Quaternion.from_euler(chest))
 	_rotate(NECK, t, Quaternion.from_euler(head))
+	# Keep the hem off the floor and give bent knees room inside long skirts.
+	var stride_flex := absf(swing) * 0.3 + (0.18 if key == "walk" else 0.0)
+	var flex := bend + tuck * 6.0
+	var skirt := HIP + "/SkirtPivot"
+	_rotate(skirt, t, Quaternion(Vector3.RIGHT, -0.36 * flex))
+	_clip.position_track_insert_key(_track(skirt, Animation.TYPE_POSITION_3D), t,
+		Vector3(0, 0.032, 0.018 * flex + 0.014 * stride_flex))
+	_clip.scale_track_insert_key(_track(skirt, Animation.TYPE_SCALE_3D), t,
+		Vector3(1, 1.0 - 0.39 * bend, 1.0 + 0.49 * flex + stride_flex))
+	var flutter := 0.025 * sin(cycle) + 0.14 * swing + lift * 1.4
+	_rotate(CHEST + "/CapePivot", t, Quaternion.from_euler(Vector3(0.053 + flutter, 0, swing * 0.1)))
 	for side: String in ["L", "R"]:
 		var s := -1.0 if side == "L" else 1.0
 		var arm := CHEST + "/Arm" + side
@@ -136,13 +156,148 @@ func _pose(key: String, phase: float, t: float) -> void:
 		_leg(side, s, t, ankle - hips, pitch)
 
 
-func _leg(side: String, s: float, t: float, target: Vector3, pitch: float) -> void:
+## All attacks start and end in the same pose as frame zero of fight_idle.
+## The shared time curves keep the weight shift ahead of the striking limb.
+func _fight_pose(key: String, phase: float, t: float) -> void:
+	var kick := key in KICKS
+	var guard := key == "fight_idle"
+	var cycle := phase * TAU
+	var sway := sin(cycle) if guard else 0.0
+	var bounce := sin(cycle * 2.0) if guard else 0.0
+	var load_up := 0.0
+	var drive := 0.0
+	var lift := 0.0
+	var snap := 0.0
+	var height := 0.0
+	if kick:
+		height = KICKS.find(key) * 0.5
+		load_up = _pulse(phase, 0.0, 0.13, 0.33)
+		lift = _pulse(phase, 0.08, 0.35, 0.95, 0.69)
+		snap = _pulse(phase, 0.33, 0.51, 0.76, 0.55)
+		drive = _pulse(phase, 0.015, 0.36, 1.0, 0.66)
+	elif not guard:
+		var fast := key == "jab"
+		load_up = _pulse(phase, 0.0, 0.14 if fast else 0.24, 0.45)
+		drive = _pulse(phase, 0.10 if fast else 0.2, 0.40 if fast else 0.49, 0.99)
+		snap = _pulse(phase, 0.13 if fast else 0.25, 0.43 if fast else 0.53, 0.94, 0.56)
+
+	var hips := Vector3(0.006 * sway, 0.357 + 0.004 * bounce, 0.007 * sway)
+	var chest := Vector3(0.095 + 0.012 * bounce, 0.29 + 0.036 * sway, -0.013 * sway)
+	var lead := key in ["jab", "hook"]
+	var direction := 1.0 if lead else -1.0
+	if kick:
+		hips += Vector3(-0.072 * drive, 0.022 * drive - 0.023 * load_up, 0.058 * drive)
+		chest += Vector3(0.085 * load_up - (0.21 + 0.28 * height) * drive,
+			-0.48 * drive, 0.14 * drive)
+	elif not guard:
+		var uppercut := key == "uppercut"
+		var twist := 0.34 if key == "jab" else (0.65 if lead else 0.84)
+		hips += Vector3(direction * (0.017 * drive - 0.013 * load_up),
+			(0.01 * drive if uppercut else 0.0) - (0.049 if uppercut else 0.014) * load_up,
+			0.029 * drive - 0.014 * load_up)
+		chest += Vector3(0.11 * load_up + (-0.12 if uppercut else 0.079) * drive,
+			direction * (twist * drive - 0.20 * load_up), direction * (0.12 * load_up - 0.09 * drive))
+
+	var torso := Quaternion.from_euler(chest)
+	_clip.position_track_insert_key(_track(HIP, Animation.TYPE_POSITION_3D), t, hips)
+	_clip.position_track_insert_key(_track(CHEST, Animation.TYPE_POSITION_3D), t, Vector3.ZERO)
+	_rotate(CHEST, t, torso)
+	_rotate(NECK, t, Quaternion.from_euler(Vector3(0.105 - chest.x * 0.88, -chest.y * 0.87, -chest.z * 0.64)))
+	var skirt := HIP + "/SkirtPivot"
+	# Gather the hem toward the planted leg as the other knee comes up.
+	_rotate(skirt, t, Quaternion.from_euler(Vector3(-0.065 + 0.23 * lift, 0, -0.17 * lift)))
+	_clip.position_track_insert_key(_track(skirt, Animation.TYPE_POSITION_3D), t,
+		Vector3(0, 0.032, 0.01 - 0.021 * lift))
+	_clip.scale_track_insert_key(_track(skirt, Animation.TYPE_SCALE_3D), t,
+		Vector3(1, 0.91 - 0.30 * lift, 1.18 - 0.18 * lift))
+	_rotate(CHEST + "/CapePivot", t, Quaternion.from_euler(Vector3(
+		0.11 + 0.026 * sway + lift * 0.53 + snap * 0.14, -chest.y * 0.25, -chest.z)))
+
+	for side: String in ["L", "R"]:
+		var s := -1.0 if side == "L" else 1.0
+		_fight_arm(side, s, t, torso, key, load_up, snap, lift, bounce)
+		var foot := Vector3(s * 0.047, ANKLE, -s * 0.085)
+		var target := foot - hips
+		if kick and side == "R" and lift > 0.0:
+			# Interpolate the ankle target, not the joint angles. The latter
+			# can swing the toe through the floor before the foot lifts.
+			var chamber := -1.51 - height * 0.90
+			var extension := -1.18 - height * 1.48
+			var swing := lerpf(chamber, extension, snap)
+			var shin := swing + lerpf(1.84, 0.105, snap)
+			var reach := Vector3.DOWN.rotated(Vector3.RIGHT, swing) * THIGH
+			reach += Vector3.DOWN.rotated(Vector3.RIGHT, shin) * SHIN
+			var pitch := lerpf(0.22, -0.69 - 0.65 * height, snap) * lift
+			_leg(side, s, t, target.lerp(reach, lift), pitch, lift)
+		else:
+			_leg(side, s, t, target, 0.0)
+
+
+func _pulse(phase: float, start: float, peak: float, end: float, hold := 0.0) -> float:
+	return smoothstep(start, peak, phase) * (1.0 - smoothstep(maxf(peak, hold), end, phase))
+
+
+func _fight_arm(side: String, s: float, t: float, torso: Quaternion, key: String,
+		load_up: float, snap: float, lift: float, bounce: float) -> void:
+	# Express arm directions in character space so the free glove stays in
+	# front of the face even when the shoulders turn through a strike.
+	var left := side == "L"
+	var upper := Vector3(s * 0.17, -0.52 + 0.04 * bounce, 0.86)
+	var lower := Vector3(-s * 0.33, 0.77 - 0.035 * bounce, 0.60)
+	if not left:
+		upper = Vector3(0.26, -0.36 + 0.035 * bounce, 0.94)
+		lower = Vector3(-0.43, 0.70, 0.67)
+	var active := (left and key in ["jab", "hook"]) or (not left and key in ["cross", "uppercut"])
+	var twist := 0.0
+	if key in KICKS:
+		upper = upper.lerp(Vector3(s * 0.89, -0.35, 0.38 if left else -0.41), lift)
+		lower = lower.lerp(Vector3(s * 0.4, 0.48 if left else -0.72, 0.7), lift)
+	elif active:
+		match key:
+			"jab", "cross":
+				upper = upper.lerp(Vector3(s * 0.34, -0.87, 0.4), load_up * 0.53)
+				upper = upper.lerp(Vector3(-s * 0.19, 0.16, 1), snap)
+				lower = lower.lerp(Vector3(-s * 0.36, 0.27, 1), snap)
+				twist = -s * 1.35 * snap
+			"hook":
+				upper = upper.lerp(Vector3(-0.89, -0.38, 0.22), load_up)
+				upper = upper.lerp(Vector3(-0.61 + 0.53 * snap, 0.36, 0.93), snap)
+				lower = lower.lerp(Vector3(0.97, 0.16, 0.43), snap)
+				twist = 0.86 * snap
+			"uppercut":
+				upper = upper.lerp(Vector3(0.41, -0.93, -0.11), load_up)
+				lower = lower.lerp(Vector3(-0.25, 0.18, 1), load_up)
+				upper = upper.lerp(Vector3(-0.24, 0.28, 0.96), snap)
+				lower = lower.lerp(Vector3(-0.29, 0.95, 0.55), snap)
+				twist = 0.69 * snap
+	else:
+		upper += Vector3(s * 0.24, -0.15, 0.15) * snap
+		lower += Vector3(s * 0.22, 0, 0.2) * snap
+
+	var arm := CHEST + "/Arm" + side
+	var fore := arm + "/ArmRest/UpperArm/Forearm"
+	var rest := Quaternion.from_euler(Vector3(0.13, 0, s * 0.18))
+	var shoulder := Quaternion(Vector3.DOWN, upper.normalized())
+	var elbow := Quaternion(Vector3.DOWN, shoulder.inverse() * lower.normalized())
+	_rotate(arm, t, torso.inverse() * shoulder * rest.inverse())
+	_rotate(fore, t, elbow)
+	_rotate(fore + "/Hand", t, Quaternion(Vector3.DOWN, twist))
+
+
+func _leg(side: String, s: float, t: float, target: Vector3, pitch: float,
+		lift := 0.0) -> void:
 	# Solve the two links in the plane of the foot. Counter-rotate the ankle
 	# so the sole stays level even as the knee flexes and the hips shift.
 	var span := clampf(target.length(), 0.001 + absf(THIGH - SHIN), THIGH + SHIN)
 	var knee := acos(clampf((span * span - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN), -1, 1))
 	var roll := atan2(target.x, -target.y)
-	var forward := atan2(target.z, Vector2(target.x, target.y).length())
+	# A raised leg passes above the hip. Keep the knee in the same plane
+	# across that crossing, with a signed vertical component for the solver.
+	var vertical := Vector2(target.x, target.y).length()
+	if lift > 0.0:
+		roll = lerpf(atan2(target.x, maxf(-target.y, 0.04)), 0.09, lift)
+		vertical = -target.y
+	var forward := atan2(target.z, vertical)
 	var fold := atan2(SHIN * sin(knee), THIGH + SHIN * cos(knee))
 	var thigh := Quaternion(Vector3.BACK, roll) * Quaternion(Vector3.RIGHT, -forward - fold)
 	var shin := Quaternion(Vector3.RIGHT, knee)

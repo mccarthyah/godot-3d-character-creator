@@ -20,6 +20,8 @@ func _ready() -> void:
 	_ui.params_changed.connect(_camera.frame_avatar)
 	_ui.reset_view_requested.connect(_camera.reset_view)
 	_ui.face_view_requested.connect(_camera.face_view)
+	_ui.hands_view_requested.connect(_camera.hands_view)
+	_ui.feet_view_requested.connect(_camera.feet_view)
 
 	var defaults := CharacterParams.new()
 	_character.set_params(defaults)
