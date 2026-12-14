@@ -135,6 +135,8 @@ func _run() -> void:
 
 	_check(palm.material_override.albedo_color == p.glove_color, "Glove tint")
 	_check(upper.material_override.albedo_color == p.shoe_color, "Shoe tint")
+	# The outfit change below rebuilds the footwear nodes.
+	var upper_path := avatar.get_path_to(upper)
 	_check(moustache.material_override.albedo_color == p.beard_color, "Beard tint")
 	player.play("high_kick", 0.0)
 	player.seek(0.45, true)
@@ -165,7 +167,7 @@ func _run() -> void:
 	_check(exported.has_node(SKIRT + "/Pleats"), "Export lost skirt")
 	_check(exported.has_node(HEAD + "/FacialHair/Braid"), "Export lost braids")
 	_check(exported.has_node(avatar.get_path_to(palm)), "Export lost gloves")
-	_check(exported.has_node(avatar.get_path_to(upper)), "Export lost shoes")
+	_check(exported.has_node(upper_path), "Export lost shoes")
 	_check(exported.has_node(avatar.get_path_to(avatar._legs.r.boot.get_node("Shaft"))), "Export lost boots")
 	var clips: AnimationPlayer = exported.get_node("AnimationPlayer")
 	_check_hem(exported, clips)

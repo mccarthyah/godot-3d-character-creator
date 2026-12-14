@@ -10,6 +10,7 @@ signal hands_view_requested()
 signal feet_view_requested()
 
 const Wardrobe = preload("res://scripts/wardrobe_catalog.gd")
+const SpriteDialog = preload("res://scripts/sprite_dialog.gd")
 const DYES: Array[Color] = [Color("ad2149"), Color("da6b29"), Color("dbac45"), Color("237658"),
 	Color("16888d"), Color("334d8f"), Color("6640a7"), Color("232339")]
 const LEATHERS: Array[Color] = [Color("202039"), Color("563228"), Color("a65b2f"), Color("ebdcca"),
@@ -38,6 +39,7 @@ var _pickers := {}
 var _options := {}
 var _status_label: Label
 var _slot_button: OptionButton
+var _sprite_dialog: SpriteDialog
 
 
 func _ready() -> void:
@@ -211,6 +213,19 @@ func _build_header() -> void:
 	reset.custom_minimum_size = Vector2(74, 38)
 	row.add_child(reset)
 	_content.add_child(row)
+
+	var sprites := _button("Export 2D sprites…", _open_sprites)
+	sprites.custom_minimum_size.y = 36
+	_content.add_child(sprites)
+
+
+func _open_sprites() -> void:
+	if _sprite_dialog == null:
+		_sprite_dialog = SpriteDialog.new()
+		_sprite_dialog.visible = false
+		_sprite_dialog.character = _character
+		add_child(_sprite_dialog)
+	_sprite_dialog.popup_centered()
 
 
 func _build_body_section() -> void:

@@ -69,6 +69,67 @@ Drag to a side view to compare reach and kick height.
 
 [Compare the eight poses](docs/fight-poses.png) - [See the controls](docs/fight-controls.png)
 
+## Eight-direction 2D sprites
+
+![One second of walking in all eight directions at 24 fps](docs/eight-directions.webp)
+
+1. Dress your character and choose **Export 2D sprites** below **Randomize look**.
+2. Choose **Walk only**, **Movement**, **Fight** or **All animations**. Start with
+   96 × 96 pixels, 24 fps and the 20° raised view. The camera angle and framing
+   stay fixed throughout the set, independent of the 3D preview.
+3. Choose **Export ZIP**. When the render finishes, choose **Show ZIP in folder**
+   on desktop or **Download ZIP** on the web. Desktop ZIPs are saved in `user://`.
+4. Extract each ZIP to a separate folder inside your Godot project. After the
+   PNGs import, instance `character.tscn` or use `frames.tres` on an existing
+   AnimatedSprite2D. Keep the files together. The scene already positions the
+   character's ground point at the node origin.
+
+**Output resolution** sets the size of each square frame, including transparent
+padding. Choose a preset or select **Custom** to enter any whole number from
+16 to 512 pixels. The dialog shows the PNG count and largest sheet dimensions
+before export. Resolution and frame rate are independent.
+
+The full set contains 13 actions in eight directions. Each walk loop includes
+both footfalls. At 24 fps it uses 24 frames per direction and 192 frames total.
+The loop wraps directly to the first pose. One-shot actions include their final
+pose and stop there. In your game, use `animation_finished` to return to idle
+or fight idle.
+
+For a Godot 2D movement vector with positive Y pointing down, use the following
+on the parent of the exported Character. Keeping the current frame when turning
+avoids restarting the stride.
+
+```gdscript
+const FACING := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
+@onready var actor: AnimatedSprite2D = $Character
+var facing := "s"
+
+func show_motion(direction: Vector2) -> void:
+    if direction.is_zero_approx():
+        if actor.sprite_frames.has_animation("idle_" + facing):
+            actor.play("idle_" + facing)
+        else:
+            actor.pause()
+        return
+    facing = FACING[posmod(roundi(direction.angle() / (PI / 4.0)), 8)]
+    var frame := actor.frame
+    var progress := actor.frame_progress
+    var walking := actor.animation.begins_with("walk_")
+    actor.play("walk_" + facing)
+    if walking:
+        actor.set_frame_and_progress(frame, progress)
+```
+
+Other engines can use the transparent PNGs and `animations.json`. Directions
+run down each sheet in the order S, SE, E, NE, N, NW, W, SW. Read each
+direction's block from left to right, then down. Long clips wrap to keep each
+texture within 4096 × 4096. Use `frames`, `columns` and `rows_per_direction`
+to skip padding. When an animation spans multiple PNGs, read the ordered
+`files` array. Divide the zero-based frame number by `frames_per_sheet` and
+round down for the file index. Use the remainder as the frame within that file.
+The JSON includes the ground anchor in pixels from the top
+left, loop flags and exact playback rates to preserve clip duration.
+
 ## Wardrobe
 
 Use the arrows to try the next or previous item, or open a list to pick a
@@ -136,6 +197,8 @@ scripts/material_factory.gd   the handful of StandardMaterial3D looks
 scripts/palettes.gd           curated colours used by the swatches + randomizer
 scripts/camera_controller.gd  orbit / pan / zoom rig
 scripts/creator_ui.gd         the creator panel
+scripts/sprite_dialog.gd      sprite settings, progress and ZIP handoff
+scripts/sprite_export.gd      eight-view capture, PNG sheets and Godot resources
 scripts/preset_store.gd       JSON preset persistence in user://
 ```
 
@@ -200,11 +263,14 @@ damage and movement. Walk cycles in place. Move the character root with your gam
 Jump supplies visual lift on the hips. If your physics controller also moves
 the root vertically, account for that lift before using both together.
 
-After importing the project, run both headless checks.
+After importing the project, run the headless checks. The final command needs
+a graphical renderer and exercises the full sprite export.
 
 ```bash
 godot --headless --script res://tests/avatar_motion_test.gd
 godot --headless --script res://tests/wardrobe_test.gd
+godot --headless --script res://tests/sprite_export_test.gd
+godot --script res://tests/sprite_export_test.gd -- --full
 ```
 
 ### Data flow
