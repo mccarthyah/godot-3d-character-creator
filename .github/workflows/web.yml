@@ -41,12 +41,15 @@ jobs:
           curl -L --fail --retry 3 -o /tmp/templates.tpz \
             https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.7.stable
-          unzip -q -o /tmp/templates.tpz -d ~/.local/share/godot/export_templates/4.7.stable
+          unzip -q -o -j /tmp/templates.tpz -d ~/.local/share/godot/export_templates/4.7.stable
+          find ~/.local/share/godot/export_templates/4.7.stable -name 'web_nothreads_release.zip' \
+            -exec cp {} ~/.local/share/godot/export_templates/4.7.stable/ \;
           ls ~/.local/share/godot/export_templates/4.7.stable
 
       - name: Export Web
         run: |
           mkdir -p build/web
+          ls -laR ~/.local/share/godot/export_templates/4.7.stable >> build/export.log 2>&1 || true
           set -o pipefail
           /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
 
