@@ -33,7 +33,17 @@ jobs:
 
       - name: Export Web
         run: |
-          /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web"
+          mkdir -p build/web
+          set -o pipefail
+          /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
+
+      - name: Upload export log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: export-log
+          path: build/export.log
+          if-no-files-found: ignore
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
