@@ -16,6 +16,28 @@ runs with a clean checkout.
 The editor viewport, the game window and a headless export all work the same
 way; nothing depends on editor-only features.
 
+## Web demo
+
+A browser build is published to GitHub Pages:
+
+<https://mccarthyah.github.io/godot-3d-character-creator/>
+
+`.github/workflows/web.yml` downloads Godot 4.7, exports the `Web` preset from
+`export_presets.cfg` and publishes `build/web` with `actions/deploy-pages`.
+The site rebuilds on every push to this branch; the workflow can also be run
+manually from the Actions tab.
+
+To produce the same bundle locally:
+
+```bash
+godot --headless --path . --export-release "Web"
+```
+
+Then serve `build/web/` with any static server, for example
+`python3 -m http.server -d build/web`. In a browser, `user://` is a virtual
+filesystem backed by IndexedDB, so presets persist per browser rather than per
+machine.
+
 ## Controls
 
 | Input | Action |
