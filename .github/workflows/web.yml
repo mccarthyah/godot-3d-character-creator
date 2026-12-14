@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +49,15 @@ jobs:
           mkdir -p build/web
           set -o pipefail
           /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
+
+      - name: Report export failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Web export failure" \
+            --body-file build/export.log || true
 
       - name: Upload export log
         if: always()
