@@ -49,6 +49,29 @@ jobs:
           set -o pipefail
           /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
 
+      # A web export can report success and still be wrong. The exporter writes
+      # the project PCK and then copies every template entry over the output
+      # directory, so a template that ships its own base PCK silently replaces
+      # the project's. Assert the project's scene and title are present before
+      # anything is published or uploaded.
+      - name: Verify export
+        run: |
+          set -euo pipefail
+          test -s build/web/index.html
+          test -s build/web/index.pck
+          test -s build/web/index.wasm
+          grep -aq "main.tscn" build/web/index.pck
+          grep -aq "Godot Character Creator" build/web/index.html
+          du -sh build/web
+
+      - name: Upload built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: build/web
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload export log
         if: always()
         uses: actions/upload-artifact@v4
