@@ -287,7 +287,7 @@ func _create_hair() -> void:
 		Vector2(0.036, 0.4),
 		Vector2(0.018, -0.35),
 		Vector2(0.012, -0.9),
-	], 28, false, false)
+	], 28, true, true)
 	_head.add_child(_ponytail)
 	_ponytail.visible = false
 
