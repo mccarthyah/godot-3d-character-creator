@@ -85,7 +85,7 @@ func _input(event: InputEvent) -> void:
 				_dragging = false
 				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
+		elif event.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			_panning = event.pressed
 			if event.pressed:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
