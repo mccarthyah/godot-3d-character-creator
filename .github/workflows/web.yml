@@ -21,9 +21,6 @@ jobs:
   export:
     name: Export Web
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
     steps:
       - uses: actions/checkout@v4
 
@@ -49,18 +46,8 @@ jobs:
       - name: Export Web
         run: |
           mkdir -p build/web
-          ls -laR ~/.local/share/godot/export_templates/4.7.stable >> build/export.log 2>&1 || true
           set -o pipefail
           /tmp/godot/Godot_v4.7-stable_linux.x86_64 --headless --path . --export-release "Web" 2>&1 | tee build/export.log
-
-      - name: Report export failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Web export failure" \
-            --body-file build/export.log || true
 
       - name: Upload export log
         if: always()
