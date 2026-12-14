@@ -31,6 +31,16 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.7-stable_linux.x86_64
 
+      # Export templates are not bundled with the editor; --export-release
+      # refuses to run unless a matching set is on disk.
+      - name: Install export templates
+        run: |
+          curl -L --fail --retry 3 -o /tmp/templates.tpz \
+            https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          unzip -q -o /tmp/templates.tpz -d ~/.local/share/godot/export_templates/4.7.2.stable
+          ls ~/.local/share/godot/export_templates/4.7.2.stable
+
       - name: Export Web
         run: |
           mkdir -p build/web
