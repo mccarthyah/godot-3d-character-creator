@@ -179,7 +179,7 @@ func _show_animation(clip: String) -> void:
 
 func _preview(clip: String) -> void:
 	if clip.is_empty():
-		_character.stop_animation()
+		_character.stop_animation(true)
 	else:
 		_character.play_animation(clip)
 

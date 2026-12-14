@@ -88,4 +88,5 @@ func star(pos: Vector3, radius: float, mat: Material, angle := 0.0, pitch := 0.0
 			var a: float = j * PI / 5
 			st.add_vertex(Vector3(sin(a), cos(a), 0) * (1.0 if j % 2 == 0 else 0.46))
 	st.generate_normals()
+	st.index()
 	part("Star", st.commit(), mat, pos, Vector3.ONE * radius).rotation = Vector3(pitch, angle, 0)

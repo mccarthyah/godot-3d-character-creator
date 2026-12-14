@@ -5,6 +5,8 @@ extends RefCounted
 const HIP := "Rig/Hips"
 const CHEST := HIP + "/Chest"
 const NECK := CHEST + "/Body/NeckPivot"
+const RIGHT_HIP := HIP + "/LegR/LegRest"
+const PART := HIP + "/SkirtPivot/Skirt/Pleats:Part"
 const THIGH := 0.167
 const SHIN := 0.165
 const ANKLE := 0.069
@@ -40,6 +42,31 @@ func build() -> AnimationLibrary:
 	return library
 
 
+## Keep the animation library usable on outfits without a lower garment.
+## Only the final, optional blend shape track changes when swapping styles.
+static func fit_hem(library: AnimationLibrary, enabled: bool) -> void:
+	for key: StringName in library.get_animation_list():
+		var clip := library.get_animation(key)
+		var track := clip.find_track(PART, Animation.TYPE_BLEND_SHAPE)
+		if not enabled:
+			if track >= 0:
+				clip.remove_track(track)
+			continue
+		if track >= 0:
+			continue
+		track = clip.add_track(Animation.TYPE_BLEND_SHAPE)
+		clip.track_set_path(track, PART)
+		clip.blend_shape_track_insert_key(track, 0, 0)
+		# Part the front pleat before the knee rises. Keep it clear
+		# through the retraction and close it on return to guard.
+		if key in KICKS:
+			for i in range(1, 40):
+				var phase := i / 40.0
+				var weight := smoothstep(0.015, 0.225, phase) * (1.0 - smoothstep(0.82, 0.995, phase))
+				clip.blend_shape_track_insert_key(track, clip.length * phase, weight)
+		clip.blend_shape_track_insert_key(track, clip.length, 0)
+
+
 func _track(path: String, type: Animation.TrackType) -> int:
 	var id := path + str(type)
 	if not _tracks.has(id):
@@ -57,6 +84,7 @@ func _pose(key: String, phase: float, t: float) -> void:
 	if key == "fight_idle" or key in STRIKES:
 		_fight_pose(key, phase, t)
 		return
+	_clip.position_track_insert_key(_track(RIGHT_HIP, Animation.TYPE_POSITION_3D), t, Vector3.ZERO)
 	var cycle := TAU * phase
 	var hips := Vector3(0, HIP_Y, 0)
 	var chest := Vector3.ZERO
@@ -198,20 +226,22 @@ func _fight_pose(key: String, phase: float, t: float) -> void:
 		chest += Vector3(0.11 * load_up + (-0.12 if uppercut else 0.079) * drive,
 			direction * (twist * drive - 0.20 * load_up), direction * (0.12 * load_up - 0.09 * drive))
 
+	# Lead with the kicking hip so the thigh clears the sash on high kicks.
+	var lead_hip := Vector3(0.016, -0.014, 0.064) * height * lift
+	_clip.position_track_insert_key(_track(RIGHT_HIP, Animation.TYPE_POSITION_3D), t, lead_hip)
 	var torso := Quaternion.from_euler(chest)
 	_clip.position_track_insert_key(_track(HIP, Animation.TYPE_POSITION_3D), t, hips)
 	_clip.position_track_insert_key(_track(CHEST, Animation.TYPE_POSITION_3D), t, Vector3.ZERO)
 	_rotate(CHEST, t, torso)
 	_rotate(NECK, t, Quaternion.from_euler(Vector3(0.105 - chest.x * 0.88, -chest.y * 0.87, -chest.z * 0.64)))
 	var skirt := HIP + "/SkirtPivot"
-	# Gather the hem toward the planted leg as the other knee comes up.
-	_rotate(skirt, t, Quaternion.from_euler(Vector3(-0.065 + 0.23 * lift, 0, -0.17 * lift)))
+	_rotate(skirt, t, Quaternion.from_euler(Vector3(-0.065 + 0.065 * lift, 0, -0.045 * lift)))
 	_clip.position_track_insert_key(_track(skirt, Animation.TYPE_POSITION_3D), t,
-		Vector3(0, 0.032, 0.01 - 0.021 * lift))
+		Vector3(0, 0.032, 0.01 + 0.008 * lift))
 	_clip.scale_track_insert_key(_track(skirt, Animation.TYPE_SCALE_3D), t,
-		Vector3(1, 0.91 - 0.30 * lift, 1.18 - 0.18 * lift))
+		Vector3(1, 0.91 - 0.16 * lift, 1.18))
 	_rotate(CHEST + "/CapePivot", t, Quaternion.from_euler(Vector3(
-		0.11 + 0.026 * sway + lift * 0.53 + snap * 0.14, -chest.y * 0.25, -chest.z)))
+		0.11 + 0.026 * sway + lift * 0.46 + snap * 0.09, -chest.y * 0.15, -chest.z)))
 
 	for side: String in ["L", "R"]:
 		var s := -1.0 if side == "L" else 1.0
@@ -221,8 +251,8 @@ func _fight_pose(key: String, phase: float, t: float) -> void:
 		if kick and side == "R" and lift > 0.0:
 			# Interpolate the ankle target, not the joint angles. The latter
 			# can swing the toe through the floor before the foot lifts.
-			var chamber := -1.51 - height * 0.90
-			var extension := -1.18 - height * 1.48
+			var chamber := -1.51 - height * 0.74
+			var extension := -1.18 - height * 1.33
 			var swing := lerpf(chamber, extension, snap)
 			var shin := swing + lerpf(1.84, 0.105, snap)
 			var reach := Vector3.DOWN.rotated(Vector3.RIGHT, swing) * THIGH

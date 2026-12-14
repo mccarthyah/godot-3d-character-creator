@@ -8,6 +8,8 @@ const BLINK_MIN_TIME := 2.4
 const BLINK_MAX_TIME := 6.5
 const BLINK_DURATION := 0.16
 const Motion = preload("res://scripts/avatar_motion.gd")
+const IDLE_BLEND := 0.32
+const STANCE_BLEND := 0.28
 
 signal animation_changed(clip: String)
 
@@ -16,6 +18,7 @@ var _hips: Node3D
 var _chest: Node3D
 var _resume := ""
 var _resume_blink := false
+var _stop_tween: Tween
 var params := CharacterParams.new()
 var _dirty := true
 var _blink_timer := 2.0
@@ -34,6 +37,7 @@ var _animation_library: AnimationLibrary
 var _details := Details.new()
 var _skirt: Node3D
 var _cape: Node3D
+var _mantle: Node3D
 var _last_outfit := ""
 var _last_cape := ""
 var _last_gloves := ""
@@ -51,6 +55,10 @@ func _ready() -> void:
 	_body.position.y = -Motion.HIP_Y
 	_torso = _details.group(_body, "Torso")
 	_skirt = _details.group(_details.group(_hips, "SkirtPivot"), "Skirt")
+	var pleats := MeshInstance3D.new()
+	pleats.name = "Pleats"
+	_skirt.add_child(pleats)
+	_mantle = _details.group(_chest, "Mantle")
 	_cape = _details.group(_details.group(_chest, "CapePivot"), "Cape")
 	_neck_pivot = _details.group(_body, "NeckPivot")
 	_head = _details.group(_neck_pivot, "Head")
@@ -73,6 +81,12 @@ func _ready() -> void:
 	add_child(_anim_player)
 	_animation_library = Motion.new().build()
 	_anim_player.add_animation_library("", _animation_library)
+	# Keep these transitions on the player so exported scenes inherit them.
+	for clip: String in Motion.DURATIONS:
+		_anim_player.set_blend_time(clip, "idle", IDLE_BLEND)
+		_anim_player.set_blend_time(clip, "fight_idle", 0.12 if clip in Motion.STRIKES else STANCE_BLEND)
+		_anim_player.set_blend_time(clip, "crouch", STANCE_BLEND)
+		_anim_player.set_blend_time(clip, "walk", 0.22)
 	_anim_player.animation_finished.connect(_on_finished)
 	_anim_player.mixer_applied.connect(_ground_blend)
 	_rebuild()
@@ -111,13 +125,24 @@ func _rebuild() -> void:
 	var changed := _last_outfit != params.outfit
 	if changed:
 		_details.make_top(_torso, params.outfit)
+	if params.outfit == "hoodie":
+		_torso.get_node("Hood").visible = params.cape == "none"
 	_skirt.scale.x = width
 	_cape.scale.x = width
-	_cape.get_parent().position.y = shoulder - Motion.HIP_Y - 0.003
+	_mantle.scale.x = width
+	_mantle.position.y = shoulder - Motion.HIP_Y - 0.003
+	_cape.get_parent().position = _mantle.position + Vector3.FORWARD * _details.capes.ANCHOR
 	if changed or _last_bottom != params.bottom_length:
 		_details.clothes.skirt(_skirt, params.outfit, params.bottom_length)
-	if _last_cape != params.cape:
-		_details.capes.build(_cape, params.cape)
+		var hem: MeshInstance3D = _skirt.get_node("Pleats")
+		Motion.fit_hem(_animation_library, hem.mesh != null)
+		# A paused preview may never advance after a wardrobe change.
+		if hem.mesh and _anim_player.current_animation in Motion.KICKS:
+			var kick := _anim_player.get_animation(_anim_player.current_animation)
+			var track := kick.find_track(Motion.PART, Animation.TYPE_BLEND_SHAPE)
+			hem.set_blend_shape_value(0, kick.blend_shape_track_interpolate(track, _anim_player.current_animation_position))
+	if changed or _last_cape != params.cape or _last_bottom != params.bottom_length:
+		_details.capes.build(_cape, _mantle, params.cape, params.outfit, params.bottom_length)
 	for side in ["l", "r"]:
 		var s := -1.0 if side == "l" else 1.0
 		var arm: Dictionary = _arms[side]
@@ -134,6 +159,9 @@ func _rebuild() -> void:
 		leg.foot.position.y = -Motion.SHIN
 		if changed or params.sleeve_length != _last_sleeve or params.gloves != _last_gloves:
 			_details.make_arm(arm, s, params)
+		var puff: Node3D = arm.upper.get_node_or_null("Shoulder")
+		if puff:
+			puff.visible = params.cape == "none"
 		if params.gloves != _last_gloves:
 			_details.make_hand(arm, s, params.gloves)
 		if changed or params.build != _last_build or params.bottom_length != _last_bottom \
@@ -163,20 +191,27 @@ func play_animation(clip: String, suspend_blink: bool = false) -> bool:
 		_resume_blink = suspend_blink
 	if clip in Motion.ONE_SHOTS and is_playing(clip):
 		_anim_player.seek(0.0, true)
+	if not is_playing() and (clip in Motion.STRIKES or clip in ["crouch", "fight_idle"]):
+		_anim_player.play("idle")
+		_anim_player.advance(0)
+	_play_clip(clip, suspend_blink)
+	return true
+
+
+func _play_clip(clip: String, suspend_blink: bool) -> void:
+	_cancel_stop()
 	_blink_suspended = suspend_blink
 	if suspend_blink:
 		_blink_active = false
 		_blink_time = 0.0
 		_eye_group.scale.y = 1.0
-	var blend := 0.24 if clip == "crouch" or is_playing("crouch") else 0.12
+	var blend := -1.0
 	if clip in Motion.STRIKES:
 		blend = 0.075
-	if not is_playing() and (clip in Motion.STRIKES or clip in ["crouch", "fight_idle"]):
-		_anim_player.play("idle")
-		_anim_player.advance(0)
+	elif clip in Motion.ONE_SHOTS:
+		blend = 0.24 if is_playing("crouch") else 0.12
 	_anim_player.play(clip, blend)
 	animation_changed.emit(clip)
-	return true
 
 
 ## Interpolating joint rotations between two grounded poses can push a foot
@@ -193,17 +228,42 @@ func _on_finished(_clip: StringName) -> void:
 	if _resume.is_empty():
 		stop_animation()
 	else:
-		play_animation(_resume, _resume_blink)
+		# Godot reports playback stopped here, but the last pose is still
+		# available to blend from. Priming idle would overwrite that pose.
+		_play_clip(_resume, _resume_blink)
 
 
-func stop_animation() -> void:
+func stop_animation(smooth := false) -> void:
 	if not _anim_player:
 		return
 	_resume = ""
 	_blink_suspended = false
+	if smooth and _stop_tween:
+		animation_changed.emit("")
+		return
+	if smooth and is_playing():
+		# Blend to the first idle frame without starting the breathing loop.
+		_anim_player.play("idle", IDLE_BLEND, 0.0)
+		_anim_player.seek(0.0)
+		_stop_tween = create_tween()
+		_stop_tween.tween_interval(IDLE_BLEND)
+		_stop_tween.tween_callback(_finish_stop)
+	else:
+		_cancel_stop()
+		_finish_stop()
+	animation_changed.emit("")
+
+
+func _cancel_stop() -> void:
+	if _stop_tween:
+		_stop_tween.kill()
+		_stop_tween = null
+
+
+func _finish_stop() -> void:
+	_stop_tween = null
 	_anim_player.stop()
 	_rest_pose(self)
-	animation_changed.emit("")
 
 
 ## The first idle frame is the standing pose. Apply it to a detached export
@@ -212,7 +272,9 @@ func _rest_pose(avatar: Node3D) -> void:
 	var idle := _animation_library.get_animation("idle")
 	for track in idle.get_track_count():
 		var joint := avatar.get_node(idle.track_get_path(track)) as Node3D
-		if idle.track_get_type(track) == Animation.TYPE_POSITION_3D:
+		if idle.track_get_type(track) == Animation.TYPE_BLEND_SHAPE:
+			(joint as MeshInstance3D).set_blend_shape_value(0, 0.0)
+		elif idle.track_get_type(track) == Animation.TYPE_POSITION_3D:
 			joint.position = idle.track_get_key_value(track, 0)
 		elif idle.track_get_type(track) == Animation.TYPE_SCALE_3D:
 			joint.scale = idle.track_get_key_value(track, 0)

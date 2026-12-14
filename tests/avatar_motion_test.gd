@@ -66,6 +66,7 @@ func _run() -> void:
 				_check(high - low > 0.012, "Walk has no weight transfer")
 
 	_check_fight_clips(avatar, player)
+	_check_idle_transitions(avatar, player, scene.get_node("Overlay/UI"))
 	avatar.play_animation("walk")
 	player.advance(0.5)
 	avatar.play_animation("jump")
@@ -76,6 +77,8 @@ func _run() -> void:
 	var copy := avatar.export_copy()
 	_check(is_equal_approx(copy.get_node("Rig/Hips").position.y, Character.Motion.HIP_Y), "Export is airborne")
 	_check(copy.get_node("AnimationPlayer").get_animation_list().size() == Character.Motion.DURATIONS.size(), "Export lost clips")
+	var exported: AnimationPlayer = copy.get_node("AnimationPlayer")
+	_check(exported.get_blend_time("fight_idle", "idle") > 0.2, "Export lost the idle blend")
 	copy.free()
 	_check(avatar._hips.position.is_equal_approx(before), "Export changed the running pose")
 	player.advance(0.6)
@@ -141,12 +144,48 @@ func _check_fight_clips(avatar: Character, player: AnimationPlayer) -> void:
 			previous_height = height
 		else:
 			_check(travel / scale > 0.09, "Punch motion too small in " + clip)
-		player.advance(anim.length)
+		# Cross the actual completion signal. Matching end keys alone won't
+		# catch a neutral frame inserted by the playback controller.
+		player.seek(anim.length - 0.01, true)
+		for frame in 10:
+			var before := hand.global_position
+			player.advance(1.0 / 60.0)
+			_check(hand.global_position.distance_to(before) < 0.025 * scale,
+				"Hand snapped on return to guard: " + clip)
+			_check(absf(avatar._hips.position.y - 0.357) < 0.01,
+				"Lost guard on recovery: " + clip)
 		_check(avatar.is_playing("fight_idle"), "Strike did not recover to guard: " + clip)
 	avatar.stop_animation()
 
 
+func _check_idle_transitions(avatar: Character, player: AnimationPlayer, ui: CreatorUI) -> void:
+	for target in ["idle", ""]:
+		ui._preview("fight_idle")
+		for frame in 30:
+			player.advance(1.0 / 60.0)
+		var start := avatar._hips.position.y
+		ui._preview(target)
+		_check(is_equal_approx(avatar._hips.position.y, start), "Idle transition snapped on input")
+		for frame in 24:
+			var arm: Quaternion = avatar._arms.r.fore.quaternion
+			player.advance(1.0 / 60.0)
+			if avatar._stop_tween:
+				avatar._stop_tween.custom_step(1.0 / 60.0)
+			_check(arm.angle_to(avatar._arms.r.fore.quaternion) < deg_to_rad(8.0), "Abrupt guard release")
+		_check(is_equal_approx(avatar._hips.position.y, Character.Motion.HIP_Y), "Did not settle upright")
+		_check(avatar.is_playing() == (target == "idle"), "Wrong playback state after guard release")
+	ui._preview("crouch")
+	player.advance(0.3)
+	ui._preview("")
+	player.advance(0.05)
+	ui._preview("walk")
+	_check(avatar._stop_tween == null and avatar.is_playing("walk"), "Stop did not yield to a new action")
+	avatar.stop_animation()
+
+
 func is_same_pose(a: Variant, b: Variant) -> bool:
+	if a is float:
+		return is_equal_approx(a, b)
 	if a is Quaternion:
 		return absf(a.dot(b)) > 0.99999
 	return a.is_equal_approx(b)

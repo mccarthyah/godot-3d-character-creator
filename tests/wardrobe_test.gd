@@ -90,8 +90,18 @@ func _run() -> void:
 			_check(boot.has_node("Shaft") == (p.footwear in ["pirate", "hiking", "snow", "armour"]), "Boot shaft")
 			var sole: MeshInstance3D = foot.get_node("Sole")
 			_check(is_equal_approx(sole.get_aabb().position.y, -Character.Motion.ANKLE), "Sole height")
-		if Catalog.has_skirt(p.outfit):
-			_check(skirt.has_node("Pleats"), "Missing hem on " + p.outfit)
+		var hem: MeshInstance3D = skirt.get_node("Pleats")
+		var has_hem := Catalog.has_skirt(p.outfit) or p.outfit in ["trench", "captain"]
+		_check((hem.mesh != null) == has_hem, "Wrong hem on " + p.outfit)
+		if has_hem:
+			_check(hem.mesh.get_surface_count() > 0, "Missing panels on " + p.outfit)
+			_check(hem.find_blend_shape_by_name("Part") == 0, "Missing pleat on " + p.outfit)
+		for kick in Character.Motion.KICKS:
+			var animation := player.get_animation(kick)
+			var track := animation.find_track(Character.Motion.PART, Animation.TYPE_BLEND_SHAPE)
+			_check((track >= 0) == has_hem, "Wrong hem track on " + p.outfit)
+		if p.outfit == "hoodie":
+			_check(avatar._torso.get_node("Hood").visible == (p.cape == "none"), "Hood not tucked away")
 
 	p.footwear = "pirate"
 	p.gloves = "mage"
@@ -126,7 +136,23 @@ func _run() -> void:
 	_check(palm.material_override.albedo_color == p.glove_color, "Glove tint")
 	_check(upper.material_override.albedo_color == p.shoe_color, "Shoe tint")
 	_check(moustache.material_override.albedo_color == p.beard_color, "Beard tint")
+	player.play("high_kick", 0.0)
+	player.seek(0.45, true)
+	var change := avatar.get_params()
+	change.outfit = "hoodie"
+	avatar.set_params(change)
+	await process_frame
+	await process_frame
+	_check(not avatar._torso.get_node("Hood").visible, "Hood protrudes through cape")
+	change.outfit = "astral"
+	avatar.set_params(change)
+	await process_frame
+	await process_frame
+	_check(skirt.get_node("Pleats").get_blend_shape_value(0) > 0.99, "Closed hem after mid-kick refit")
+	_check_hem(avatar, player)
 	var copy := avatar.export_copy()
+	_check(is_zero_approx(copy.get_node(SKIRT + "/Pleats").get_blend_shape_value(0)), "Export kept raised hem")
+	_check(skirt.get_node("Pleats").get_blend_shape_value(0) > 0.99, "Export changed preview pleat")
 	for node in copy.find_children("*", "", true, false):
 		node.owner = copy
 	var packed := PackedScene.new()
@@ -142,6 +168,7 @@ func _run() -> void:
 	_check(exported.has_node(avatar.get_path_to(upper)), "Export lost shoes")
 	_check(exported.has_node(avatar.get_path_to(avatar._legs.r.boot.get_node("Shaft"))), "Export lost boots")
 	var clips: AnimationPlayer = exported.get_node("AnimationPlayer")
+	_check_hem(exported, clips)
 	for key in Character.Motion.DURATIONS:
 		_check(clips.has_animation(key), "Export lost " + key)
 		clips.play(key)
@@ -150,8 +177,21 @@ func _run() -> void:
 	ui.set_params(CharacterParams.new())
 	await process_frame
 	await process_frame
-	_check(hats.get_child_count() + cape.get_child_count() + skirt.get_child_count() == 0, "Reset left clothing")
+	_check(hats.get_child_count() + cape.get_child_count() == 0 and
+		skirt.get_node("Pleats").mesh == null, "Reset left clothing")
 	_check(beard.get_child_count() == 0 and not avatar._arms.r.hand.has_node("Cuff"), "Reset left accessories")
 	_check(avatar._legs.l.foot.has_node("Sneaker"), "Reset lost sneakers")
 	print("Wardrobe checks finished with %d failures" % failures)
 	quit(1 if failures else 0)
+
+
+func _check_hem(model: Node, player: AnimationPlayer) -> void:
+	var hem: MeshInstance3D = model.get_node(SKIRT + "/Pleats")
+	for kick in Character.Motion.KICKS:
+		player.play(kick, 0.0)
+		var duration := player.current_animation_length
+		for phase: float in [0.0, 0.25, 0.53, 0.8, 1.0]:
+			player.seek(duration * phase, true)
+			var expected := 1.0 if phase > 0 and phase < 1 else 0.0
+			_check(is_equal_approx(hem.get_blend_shape_value(0), expected), "Pleat timing on " + kick)
+	player.seek(player.current_animation_length * 0.53, true)

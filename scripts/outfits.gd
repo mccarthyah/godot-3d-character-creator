@@ -1,6 +1,9 @@
 extends "res://scripts/wardrobe_parts.gd"
 ## The jacket or bodice moves with the chest. The lower garment hangs from
 ## a second pivot at the hips, independent of torso length and forward lean.
+# Each material has a closed and an open surface with identical topology.
+const SEAM := PI / 12.0
+var _panels := {}
 var contrast := _cloth("33405e")
 
 
@@ -209,7 +212,48 @@ func sleeve(arm: Dictionary, id: String, sleeve_length: float) -> void:
 
 
 func skirt(parent: Node3D, id: String, length: float) -> void:
-	reset(parent, id)
+	var pleats: MeshInstance3D = parent.get_node("Pleats")
+	var opening := pleats.get_blend_shape_value(0) if pleats.mesh != null else 0.0
+	parent.set_meta("style", id)
+	# Build the trim in local space, then batch it with the moving cloth.
+	root = Node3D.new()
+	_cut_skirt(id, length)
+	for ornament: MeshInstance3D in root.get_children():
+		var angle := atan2(ornament.position.x, ornament.position.z / 0.899)
+		var offset := _gather(wrapf(angle, SEAM - TAU, SEAM))
+		var pair := _surfaces(ornament.material_override)
+		pair[0].append_from(ornament.mesh, 0, ornament.transform)
+		pair[1].append_from(ornament.mesh, 0, ornament.transform.rotated(Vector3.UP, offset))
+	root.free()
+	root = null
+	if _panels.is_empty():
+		pleats.mesh = null
+		return
+	var mesh := ArrayMesh.new()
+	mesh.add_blend_shape("Part")
+	mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	for mat in _panels:
+		var closed: Array = _panels[mat][0].commit_to_arrays()
+		var opened: Array = _panels[mat][1].commit_to_arrays()
+		for channel in range(Mesh.ARRAY_COLOR, Mesh.ARRAY_MAX):
+			opened[channel] = null
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, closed, [opened])
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	_panels.clear()
+	pleats.mesh = mesh
+	pleats.set_blend_shape_value(0, opening)
+
+
+func _surfaces(mat: Material) -> Array:
+	if not _panels.has(mat):
+		var pair := [SurfaceTool.new(), SurfaceTool.new()]
+		for surface in pair:
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_panels[mat] = pair
+	return _panels[mat]
+
+
+func _cut_skirt(id: String, length: float) -> void:
 	if id == "trench" or id == "captain":
 		_flare(0, -0.105, 0.139, 0.18, fabric, 0)
 		_flare(-0.094, -0.112, 0.179, 0.185, shadow, 0)
@@ -276,12 +320,36 @@ func skirt(parent: Node3D, id: String, length: float) -> void:
 
 
 func _flare(y_top: float, y_bottom: float, top: float, bottom: float, mat: Material, folds: float) -> void:
-	var pts := PackedVector3Array()
-	for j in 6:
-		var t := j / 5.0
-		for k in 96:
-			var a := TAU * k / 96
-			var waist := j == 5 and y_top > -0.01 and folds > 0.0
-			var r := top if waist else lerpf(bottom, top, t) * (1 + folds * cos(12 * a))
-			pts.append(Vector3(-sin(a) * r, lerpf(y_bottom, y_top, t), cos(a) * r * (0.80 if waist else 0.899)))
-	part("Pleats", M._join_rings(pts, 96), mat)
+	# Leave the hem hollow and duplicate the two edges of the right-front
+	# seam. They meet at rest but can part independently of the back.
+	const SIDES := 96
+	var pair := _surfaces(mat)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for state in 2:
+		var panel := SurfaceTool.new()
+		panel.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in 6:
+			var t := j / 5.0
+			for k in SIDES + 1:
+				# A small overlap keeps the two seam edges distinct when
+				# SurfaceTool welds vertices while generating normals.
+				var a := SEAM + 0.002 - (TAU + 0.004) * k / SIDES
+				var waist := j == 5 and y_top > -0.01 and folds > 0.0
+				var r := top if waist else lerpf(bottom, top, t) * (1 + folds * cos(12 * a))
+				var pos := Vector3(sin(a) * r, lerpf(y_bottom, y_top, t), cos(a) * r * (0.80 if waist else 0.899))
+				if state:
+					pos = pos.rotated(Vector3.UP, _gather(a))
+				panel.add_vertex(pos)
+				if k < SIDES and j < 5:
+					var v := j * (SIDES + 1) + k
+					for index in [v, v + 1, v + SIDES + 2, v, v + SIDES + 2, v + SIDES + 1]:
+						panel.add_index(index)
+		panel.generate_normals()
+		pair[state].append_from(panel.commit(), 0, Transform3D.IDENTITY)
+
+
+func _gather(angle: float) -> float:
+	# Gather more fabric on the kicking side. The rear stays in place.
+	if angle > SEAM - PI:
+		return -0.42 * smoothstep(-1.68, SEAM, angle)
+	return 0.94 * (1.0 - smoothstep(SEAM, 2.55, angle + TAU))

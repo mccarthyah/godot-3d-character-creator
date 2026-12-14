@@ -149,8 +149,14 @@ scripts/preset_store.gd       JSON preset persistence in user://
   its joint nodes when the user changes sleeve or trouser length.
 * The hairstyles adapt to open crowns and closed hats. Colour changes
   update shared materials without regenerating meshes.
-* Skirts follow the hips and capes follow the chest. The animation clips
-  drive their movement without cloth simulation.
+* Robes, dresses and long coats have a front pleat that opens as the kicking
+  knee rises and closes on recovery. The trim moves with the fabric.
+* Cape clasps stay on the shoulders while the train swings from the nape.
+  The cape fits over the hem, with the hood and puffed sleeves tucked away.
+  These movements use animation tracks and blend shapes. Export a fresh
+  character scene to update an older rig.
+
+![Cape fit and front pleats during low, mid and high kicks](docs/garment-motion.png)
 
 ### Animation
 
