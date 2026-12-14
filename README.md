@@ -22,6 +22,10 @@ way; nothing depends on editor-only features.
 | Right / middle mouse drag | Pan the look-at point |
 | Mouse wheel | Zoom |
 | `Esc` | Release the mouse (and close popups) |
+| `1` / `2` / `0` | Play the idle loop / wave once / stop the clip |
+
+The numeric keys are demo shortcuts for the two built-in clips; the rest of
+the animation API is callable from code (see below).
 
 Everything else lives in the left panel:
 
@@ -42,7 +46,7 @@ Everything else lives in the left panel:
 ```
 scenes/main.tscn              scene graph (root, avatar, camera rig, UI)
 scripts/main.gd               environment, lights, stage, wiring
-scripts/character.gd          builds every mesh and drives the avatar
+scripts/character.gd          builds every mesh, drives the avatar, hosts the joint pivots and clip library
 scripts/character_params.gd   plain-data container for all tweaks
 scripts/mesh_factory.gd       lathe / sphere-cap / radial-image builders
 scripts/material_factory.gd   the handful of StandardMaterial3D looks
@@ -69,6 +73,30 @@ scripts/preset_store.gd       JSON preset persistence in user://
 All builders use `SurfaceTool` with `generate_normals()`, so winding is
 outward-facing and shading is smooth without hand-written normals.
 
+### Animation
+
+The avatar doubles as its own rig. The limb chains are node hierarchies —
+`ArmL/ArmRest/UpperArm/Forearm/Hand` and `LegL/LegRest/Thigh/Shin/Foot` — so
+rotating a joint node poses everything below it. The rebuild-time rest pose
+(7° shoulder abduction, 4° leg splay, skull offset) is carried by dedicated
+`ArmRest`/`LegRest` nodes and the `NeckPivot`, which keeps animation and the
+geometry rebuild from overwriting each other.
+
+Clips are authored in code (`_make_idle_clip`, `_make_wave_clip`) and registered
+in an `AnimationLibrary` on a child `AnimationPlayer`, so the project keeps its
+"no imported assets" property. Animating node transforms rather than meshes
+means clips survive every rebuild: changing height or build re-generates the
+geometry underneath while the pose keeps playing.
+
+* `play_animation(name, suspend_blink := false)` starts a clip; returns `false`
+  for an unknown name.
+* `stop_animation()` returns to the rest pose and resumes the procedural blink.
+* `is_playing(name)` and `get_animation_names()` query state.
+* Passing `suspend_blink = true` hands the eyes to the clip; the procedural
+  blink stands down instead of fighting it.
+* The `AnimationPlayer` is packed by the `.tscn` export, so exported characters
+  carry their clips with them.
+
 ### Data flow
 
 `CreatorUI` owns a `CharacterParams` instance. Every slider, swatch or option
@@ -81,7 +109,9 @@ rebuild per frame at most, which keeps dragging sliders smooth.
 * **No external assets.** Everything is generated from primitives; the
   project is portable and tiny.
 * **Deterministic structure.** Bone-free: each limb is a node hierarchy of
-  capsules, so clothing and accessories follow the same transforms.
+  capsules, so clothing and accessories follow the same transforms. The same
+  hierarchy is the animation rig — clips are node transforms, not skinned
+  meshes.
 * **User data.** Presets and exported scenes go to `user://`, never into the
   project directory, so builds stay read-only.
 
@@ -90,5 +120,7 @@ rebuild per frame at most, which keeps dragging sliders smooth.
 * Add more hair styles by extending `HAIR_CUT` and the cap/back-mass logic in
   `Character`.
 * Add new garment meshes by reusing `MeshFactory.lathe` with custom profiles.
-* Add a full-body re-pose system (arm/leg angle sliders) by rotating the
-  existing limb nodes.
+* Add an `AnimationTree` state machine (idle → walk → wave) on top of the
+  existing clips, plus IK foot planting if a walk cycle is added.
+* Swap the node-transform rig for a `Skeleton3D` with per-vertex skin weights
+  if smooth elbow/knee bending is ever preferred to rigid capsule segments.

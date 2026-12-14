@@ -6,6 +6,11 @@ extends Node3D
 ## lathes revolved around the Y axis, the head is a sphere and the hair is
 ## a sphere cap. Every rebuild only regenerates a handful of small meshes,
 ## which is what makes live slider editing cheap.
+##
+## Motion is layered on top as node-transform clips (see play_animation). The
+## limb chains double as the rig: rotating UpperArm bends the elbow, Forearm
+## the wrist, and so on. Nothing is skinned, so clips keep working after any
+## geometry rebuild.
 
 const HEAD_RADIUS_RATIO := 0.122
 const SHOULDER_WIDTH_RATIO := 0.165
@@ -13,6 +18,10 @@ const SHOULDER_WIDTH_RATIO := 0.165
 const BLINK_MIN_TIME := 2.4
 const BLINK_MAX_TIME := 6.5
 const BLINK_DURATION := 0.16
+
+# Clip lengths; the clips themselves are authored in code (see _build_animation_library).
+const IDLE_CLIP_LENGTH := 4.0
+const WAVE_CLIP_LENGTH := 1.6
 
 # Hair cut angle (radians from the north pole) per style.
 static var HAIR_CUT := {
@@ -31,11 +40,14 @@ var _blink_timer := 2.0
 var _blink_active := false
 var _blink_time := 0.0
 var _last_hair_style := ""
+# While a clip drives the eyes, the procedural blink stands down.
+var _blink_suspended := false
 
 # --- Nodes ---------------------------------------------------------------
 var _body: Node3D
 var _torso: MeshInstance3D
 var _neck: MeshInstance3D
+var _neck_pivot: Node3D
 var _arms := {}
 var _legs := {}
 var _head: Node3D
@@ -50,6 +62,8 @@ var _shirt: MeshInstance3D
 var _collar: MeshInstance3D
 var _glasses: Node3D
 var _hat: Node3D
+var _anim_player: AnimationPlayer
+var _animation_library: AnimationLibrary
 
 # --- Materials ----------------------------------------------------------
 var _mat_skin: StandardMaterial3D
@@ -71,6 +85,7 @@ func _ready() -> void:
 	_ensure_materials()
 	_apply_colors()
 	_rebuild()
+	_build_animation_library()
 	_dirty = false
 
 
@@ -89,6 +104,11 @@ func _process(delta: float) -> void:
 	if _dirty:
 		_dirty = false
 		_rebuild()
+	if _blink_suspended and _blink_active:
+		# A clip owns the eyes while it runs; drop any in-flight blink.
+		_blink_active = false
+		_blink_time = 0.0
+		_eye_group.scale.y = 1.0
 	_update_blink(delta)
 
 
@@ -111,10 +131,12 @@ func _build_skeleton() -> void:
 		_arms[side] = _create_arm(side)
 		_legs[side] = _create_leg(side)
 
+	_create_neck_pivot()
 	_create_head()
 	_create_hair()
 	_create_outfit()
 	_create_accessories()
+	_create_animation_player()
 
 
 func _create_arm(side: String) -> Dictionary:
@@ -122,9 +144,14 @@ func _create_arm(side: String) -> Dictionary:
 	root.name = "Arm" + side.to_upper()
 	add_child(root)
 
+	# Rest pose in its own node, so clips can rotate UpperArm freely.
+	var rest := Node3D.new()
+	rest.name = "ArmRest"
+	root.add_child(rest)
+
 	var upper := Node3D.new()
 	upper.name = "UpperArm"
-	root.add_child(upper)
+	rest.add_child(upper)
 
 	var upper_mesh := MeshInstance3D.new()
 	upper_mesh.name = "UpperArmMesh"
@@ -152,6 +179,7 @@ func _create_arm(side: String) -> Dictionary:
 
 	return {
 		"root": root,
+		"rest": rest,
 		"upper": upper,
 		"upper_mesh": upper_mesh,
 		"sleeve": sleeve,
@@ -167,9 +195,14 @@ func _create_leg(side: String) -> Dictionary:
 	root.name = "Leg" + side.to_upper()
 	add_child(root)
 
+	# Rest pose in its own node, so clips can rotate Thigh freely.
+	var rest := Node3D.new()
+	rest.name = "LegRest"
+	root.add_child(rest)
+
 	var thigh := Node3D.new()
 	thigh.name = "Thigh"
-	root.add_child(thigh)
+	rest.add_child(thigh)
 
 	var thigh_mesh := MeshInstance3D.new()
 	thigh_mesh.name = "ThighMesh"
@@ -201,6 +234,7 @@ func _create_leg(side: String) -> Dictionary:
 
 	return {
 		"root": root,
+		"rest": rest,
 		"thigh": thigh,
 		"thigh_mesh": thigh_mesh,
 		"pants_thigh": pants_thigh,
@@ -212,10 +246,26 @@ func _create_leg(side: String) -> Dictionary:
 	}
 
 
+func _create_neck_pivot() -> void:
+	# Head rotation origin: the top of the neck, not the centre of the skull.
+	_neck_pivot = Node3D.new()
+	_neck_pivot.name = "NeckPivot"
+	add_child(_neck_pivot)
+
+
+func _create_animation_player() -> void:
+	_anim_player = AnimationPlayer.new()
+	_anim_player.name = "AnimationPlayer"
+	add_child(_anim_player)
+	# Default (empty-key) library, so play("idle") addresses the clip directly.
+	_animation_library = AnimationLibrary.new()
+	_anim_player.add_animation_library("", _animation_library)
+
+
 func _create_head() -> void:
 	_head = Node3D.new()
 	_head.name = "Head"
-	add_child(_head)
+	_neck_pivot.add_child(_head)
 
 	_head_mesh = MeshInstance3D.new()
 	_head_mesh.name = "HeadMesh"
@@ -467,7 +517,9 @@ func _rebuild() -> void:
 	var hip_y := 0.555 * height
 
 	# Head ---------------------------------------------------------------
-	_head.position = Vector3(0.0, head_y, 0.0)
+	# The skull hangs off the neck pivot; clips rotate Head about that pivot.
+	_neck_pivot.position = Vector3(0.0, head_y - head_radius * 0.86, 0.0)
+	_head.position = Vector3(0.0, head_radius * 0.86, 0.0)
 	_head.scale = Vector3.ONE * head_radius
 	_head_mesh.scale = Vector3(0.98, 0.94, 0.98)
 
@@ -499,7 +551,7 @@ func _rebuild() -> void:
 		var shoulder_x := sign * (shoulder_half * 0.9 + 0.02 * height)
 
 		arm["root"].position = Vector3(shoulder_x, shoulder_y - 0.006 * height, 0.0)
-		arm["upper"].rotation.z = sign * deg_to_rad(7.0)
+		arm["rest"].rotation.z = sign * deg_to_rad(7.0)
 
 		arm["upper_mesh"].mesh = MeshFactory.capsule(arm_radius, upper_length + arm_radius * 2.0)
 		arm["upper_mesh"].position = Vector3(0.0, -upper_length * 0.5, 0.0)
@@ -529,7 +581,7 @@ func _rebuild() -> void:
 		var shin_radius := 0.048 * height * (0.9 + 0.2 * build)
 
 		leg["root"].position = Vector3(sign * 0.095 * height, hip_y, 0.0)
-		leg["root"].rotation.z = sign * deg_to_rad(4.0)
+		leg["rest"].rotation.z = sign * deg_to_rad(4.0)
 
 		leg["thigh_mesh"].mesh = MeshFactory.capsule(thigh_radius, thigh_length + thigh_radius * 2.0)
 		leg["thigh_mesh"].position = Vector3(0.0, -thigh_length * 0.5, 0.0)
@@ -600,6 +652,152 @@ func _rebuild() -> void:
 	# Accessories --------------------------------------------------------
 	_glasses.visible = params.accessory == "glasses"
 	_hat.visible = params.accessory == "cap"
+
+
+# --- Animation ----------------------------------------------------------
+
+## Play a clip from the built-in library by name; returns false if the name is
+## unknown. Clips animate node transforms only, so they are re-applied every
+## frame and survive geometry rebuilds.
+func play_animation(name: String, suspend_blink: bool = false) -> bool:
+	if _anim_player == null or _animation_library == null:
+		return false
+	if not _animation_library.has_animation(name):
+		return false
+	_blink_suspended = suspend_blink
+	_anim_player.play(name)
+	return true
+
+
+## Stop the running clip and hand the eyes back to the procedural blink.
+func stop_animation() -> void:
+	if _anim_player == null:
+		return
+	_anim_player.stop()
+	_blink_suspended = false
+
+
+func is_playing(name: String = "") -> bool:
+	if _anim_player == null:
+		return false
+	if name.is_empty():
+		return _anim_player.is_playing()
+	return String(_anim_player.get_current_animation()) == name
+
+
+func get_animation_names() -> Array:
+	var names: Array = []
+	if _animation_library != null:
+		for key in _animation_library.get_animation_list():
+			names.append(String(key))
+	return names
+
+
+func _build_animation_library() -> void:
+	if _animation_library == null:
+		return
+	_animation_library.add_animation("idle", _make_idle_clip())
+	_animation_library.add_animation("wave", _make_wave_clip())
+
+
+func _new_clip(length: float, looped: bool) -> Animation:
+	var clip := Animation.new()
+	clip.length = length
+	clip.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
+	return clip
+
+
+func _add_position_track(anim: Animation, path: String) -> int:
+	var track := anim.add_track(Animation.TYPE_POSITION_3D)
+	anim.track_set_path(track, path)
+	return track
+
+
+func _add_rotation_track(anim: Animation, path: String) -> int:
+	var track := anim.add_track(Animation.TYPE_ROTATION_3D)
+	anim.track_set_path(track, path)
+	return track
+
+
+func _add_value_track(anim: Animation, path: String) -> int:
+	var track := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(track, path)
+	return track
+
+
+func _position_key(anim: Animation, track: int, time: float, y: float) -> void:
+	anim.position_track_insert_key(track, time, Vector3(0.0, y, 0.0))
+
+
+func _value_key(anim: Animation, track: int, time: float, value: float) -> void:
+	anim.track_insert_key(track, time, value)
+
+
+func _rotation_key(anim: Animation, track: int, time: float, euler: Vector3) -> void:
+	anim.rotation_track_insert_key(track, time, Quaternion.from_euler(euler))
+
+
+func _z_key(anim: Animation, track: int, time: float, degrees: float) -> void:
+	_rotation_key(anim, track, time, Vector3(0.0, 0.0, deg_to_rad(degrees)))
+
+
+## Slow breathing loop: torso stretch, a matching body bob (neck pivot and
+## body move together so the head stays attached to the spine) and a small
+## head sway, with the arms counter-swinging for balance.
+func _make_idle_clip() -> Animation:
+	var clip := _new_clip(IDLE_CLIP_LENGTH, true)
+	var body := _add_position_track(clip, "Body")
+	var neck := _add_position_track(clip, "NeckPivot")
+	var breathe := _add_value_track(clip, "Body/Torso:scale/y")
+	var head := _add_rotation_track(clip, "NeckPivot/Head")
+	var left_arm := _add_rotation_track(clip, "ArmL/ArmRest/UpperArm")
+	var right_arm := _add_rotation_track(clip, "ArmR/ArmRest/UpperArm")
+
+	for i in 5:
+		var t := float(i) * IDLE_CLIP_LENGTH * 0.25
+		var lift := 0.012 if i % 2 == 1 else 0.0
+		_position_key(clip, body, t, lift)
+		_position_key(clip, neck, t, lift)
+		_value_key(clip, breathe, t, 1.0 + lift * 1.2)
+		var sway := 0.6 if i % 2 == 1 else 0.0
+		if i == 3:
+			sway = -0.6
+		_z_key(clip, head, t, sway)
+		_z_key(clip, left_arm, t, sway * 1.5)
+		_z_key(clip, right_arm, t, -sway * 1.5)
+
+	return clip
+
+
+## One-shot wave with the right arm: shoulder raises the arm outward, the
+## elbow folds the forearm up, and the wrist flicks back and forth.
+func _make_wave_clip() -> Animation:
+	var clip := _new_clip(WAVE_CLIP_LENGTH, false)
+	var shoulder := _add_rotation_track(clip, "ArmR")
+	var elbow := _add_rotation_track(clip, "ArmR/ArmRest/Forearm")
+	var wrist := _add_rotation_track(clip, "ArmR/ArmRest/Hand")
+	var upper := _add_rotation_track(clip, "ArmR/ArmRest/UpperArm")
+	var counter := _add_rotation_track(clip, "ArmL/ArmRest/UpperArm")
+	var head := _add_rotation_track(clip, "NeckPivot/Head")
+
+	var keys := [
+		[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+		[0.30, 68.0, 92.0, 4.0, 6.0, -5.0, -6.0],
+		[0.55, 70.0, 116.0, -8.0, 8.0, -6.0, -8.0],
+		[0.85, 70.0, 116.0, 10.0, 8.0, -6.0, -8.0],
+		[1.10, 68.0, 96.0, -8.0, 6.0, -5.0, -6.0],
+		[1.35, 66.0, 112.0, 10.0, 8.0, -6.0, -8.0],
+		[1.60, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	]
+	for row: Array in keys:
+		_z_key(clip, shoulder, row[0], row[1])
+		_z_key(clip, elbow, row[0], row[2])
+		_z_key(clip, wrist, row[0], row[3])
+		_z_key(clip, upper, row[0], row[4])
+		_z_key(clip, counter, row[0], row[5])
+		_rotation_key(clip, head, row[0], Vector3(0.0, deg_to_rad(row[6]), 0.0))
+
+	return clip
 
 
 # --- Blinking -----------------------------------------------------------

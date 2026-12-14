@@ -24,6 +24,19 @@ func _ready() -> void:
 	_ui.set_params(defaults)
 
 
+## Demo shortcuts for the built-in clips: 1 idle, 2 wave, 0 stop.
+func _unhandled_input(event: InputEvent) -> void:
+	if _character == null or not (event is InputEventKey) or not event.is_pressed():
+		return
+	match event.keycode:
+		KEY_1:
+			_character.play_animation("idle")
+		KEY_2:
+			_character.play_animation("wave")
+		KEY_0:
+			_character.stop_animation()
+
+
 func _setup_environment() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
