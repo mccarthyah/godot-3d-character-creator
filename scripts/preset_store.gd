@@ -5,7 +5,7 @@ extends RefCounted
 ## Presets are stored per slot (A/B/C) so they survive editor restarts and
 ## work the same way in exported builds.
 
-const SLOTS := ["A", "B", "C"]
+const SLOTS: Array[String] = ["A", "B", "C"]
 
 
 static func slot_path(slot: String) -> String:
@@ -26,7 +26,7 @@ static func save(slot: String, params: CharacterParams) -> bool:
 	var file := FileAccess.open(slot_path(slot), FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(params.to_dict()))
+	file.store_string(JSON.stringify(params.to_dict(), "", true, true))
 	file.close()
 	return true
 
@@ -41,6 +41,6 @@ static func load(slot: String) -> CharacterParams:
 	var text := file.get_as_text()
 	file.close()
 	var json := JSON.new()
-	if json.parse_string(text) != OK:
+	if json.parse(text) != OK or not json.data is Dictionary:
 		return null
 	return CharacterParams.parse(json.data)

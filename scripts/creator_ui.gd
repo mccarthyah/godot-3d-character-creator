@@ -5,15 +5,19 @@ extends Control
 
 signal params_changed(params: CharacterParams)
 signal reset_view_requested()
+signal face_view_requested()
 
 const PANEL_RIGHT := 0.27
-const SECTION_COLOR := Color(0.56, 0.64, 0.8)
+const SECTION_COLOR := Color("70d6cd")
 const TEXT_COLOR := Color(0.84, 0.87, 0.93)
 const MUTED_COLOR := Color(0.6, 0.64, 0.73)
-const PRIMARY_COLOR := Color(0.3, 0.46, 0.78)
-const PRIMARY_HOVER := Color(0.38, 0.56, 0.92)
-const PRIMARY_PRESSED := Color(0.24, 0.36, 0.62)
+const PRIMARY_COLOR := Color("14757c")
+const PRIMARY_HOVER := Color("16888d")
+const PRIMARY_PRESSED := Color("106068")
 
+const PREVIEWS := ["idle", "walk", "jump", "crouch", "wave", ""]
+const SHORTCUTS := [KEY_1, KEY_3, KEY_4, KEY_5, KEY_2, KEY_0]
+var _motion_buttons: Dictionary = {}
 var _character: Character = null
 var _params := CharacterParams.new()
 var _panel: PanelContainer
@@ -36,6 +40,7 @@ func _ready() -> void:
 
 func bind(character: Character) -> void:
 	_character = character
+	_character.animation_changed.connect(_show_animation)
 
 
 func get_panel() -> Control:
@@ -68,10 +73,11 @@ func set_params(new_params: CharacterParams) -> void:
 
 func _build() -> void:
 	_panel = PanelContainer.new()
+	_panel.add_theme_stylebox_override("panel", _flat(Color("111d30"), 16))
 	_panel.anchor_left = 0.02
 	_panel.anchor_top = 0.02
 	_panel.anchor_right = PANEL_RIGHT
-	_panel.anchor_bottom = 0.02
+	_panel.anchor_bottom = 0.98
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
 
@@ -99,6 +105,70 @@ func _build() -> void:
 	_build_outfit_section()
 	_build_preset_section()
 	_build_footer()
+	_build_motion_panel()
+
+
+func _build_motion_panel() -> void:
+	var panel := VBoxContainer.new()
+	panel.name = "Animations"
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left = -183
+	panel.offset_right = -26
+	panel.offset_top = 32
+	panel.add_theme_constant_override("separation", 7)
+	add_child(panel)
+	var title := Label.new()
+	title.text = "ANIMATIONS"
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", SECTION_COLOR)
+	panel.add_child(title)
+	for i in PREVIEWS.size():
+		var clip: String = PREVIEWS[i]
+		var caption := "Stop" if clip.is_empty() else clip.capitalize()
+		var button := _button(caption, _preview.bind(clip))
+		button.name = caption
+		button.custom_minimum_size = Vector2(0, 40)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			var color := PRIMARY_COLOR if "pressed" in state else Color("132239")
+			if "hover" in state:
+				color = color.lightened(0.08)
+			var box := _flat(color, 9)
+			box.content_margin_left = 15
+			button.add_theme_stylebox_override(state, box)
+		var key := Label.new()
+		key.text = OS.get_keycode_string(SHORTCUTS[i])
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		key.add_theme_font_size_override("font_size", 14)
+		key.add_theme_color_override("font_color", TEXT_COLOR)
+		button.add_child(key)
+		key.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		key.position.x -= 16
+		panel.add_child(button)
+		_motion_buttons[clip] = button
+
+
+func _show_animation(clip: String) -> void:
+	for key in _motion_buttons:
+		_motion_buttons[key].set_pressed_no_signal(key == clip)
+
+
+func _preview(clip: String) -> void:
+	if clip.is_empty():
+		_character.stop_animation()
+	else:
+		_character.play_animation(clip)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var index := SHORTCUTS.find(event.keycode)
+	if index >= 0:
+		_preview(PREVIEWS[index])
+		get_viewport().set_input_as_handled()
 
 
 func _build_header() -> void:
@@ -106,11 +176,6 @@ func _build_header() -> void:
 	title.text = "Character Creator"
 	title.add_theme_font_size_override("font_size", 26)
 	_content.add_child(title)
-
-	var subtitle := Label.new()
-	subtitle.text = "Procedural avatar · all meshes generated at runtime"
-	subtitle.add_theme_color_override("font_color", MUTED_COLOR)
-	_content.add_child(subtitle)
 
 	var row := HBoxContainer.new()
 	var randomize := _button("Randomize look", Callable(self, "_randomize"))
@@ -120,7 +185,9 @@ func _build_header() -> void:
 	randomize.add_theme_stylebox_override("pressed", _flat(PRIMARY_PRESSED, 8))
 	randomize.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(randomize)
-	row.add_child(_button("Reset", Callable(self, "_reset")))
+	var reset := _button("Reset", _reset)
+	reset.custom_minimum_size = Vector2(74, 38)
+	row.add_child(reset)
 	_content.add_child(row)
 
 
@@ -182,25 +249,25 @@ func _build_footer() -> void:
 	_content.add_child(export_button)
 
 	var hint := Label.new()
-	hint.text = "Drag to orbit · Scroll to zoom · Esc releases the mouse"
+	hint.text = "Drag to orbit  /  Scroll to zoom"
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint.anchor_left = 0.3
-	hint.anchor_right = 0.7
-	hint.anchor_top = 0.96
-	hint.anchor_bottom = 0.99
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", MUTED_COLOR)
+	hint.anchor_left = 0.295
+	hint.anchor_top = 0.945
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", TEXT_COLOR)
 	add_child(hint)
 
-	var reset_view := Button.new()
-	reset_view.text = "Reset view"
-	reset_view.mouse_filter = Control.MOUSE_FILTER_STOP
-	reset_view.anchor_left = 0.88
-	reset_view.anchor_right = 0.98
-	reset_view.anchor_top = 0.94
-	reset_view.anchor_bottom = 0.98
-	reset_view.pressed.connect(func() -> void: emit_signal("reset_view_requested"))
-	add_child(reset_view)
+	var views := HBoxContainer.new()
+	views.anchor_left = 0.82
+	views.anchor_right = 0.98
+	views.anchor_top = 0.93
+	views.anchor_bottom = 0.98
+	views.add_theme_constant_override("separation", 8)
+	views.add_child(_button("Face", face_view_requested.emit))
+	views.add_child(_button("Full body", reset_view_requested.emit))
+	for button in views.get_children():
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(views)
 
 
 # --- Control helpers ----------------------------------------------------
@@ -208,7 +275,7 @@ func _build_footer() -> void:
 func _section(title: String) -> void:
 	var label := Label.new()
 	label.text = title.to_upper()
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", 14)
 	label.add_theme_color_override("font_color", SECTION_COLOR)
 	_content.add_child(label)
 	_content.add_child(HSeparator.new())
@@ -239,7 +306,7 @@ func _slider(title: String, min_value: float, max_value: float, step: float, pro
 	_sliders[prop] = slider
 	_value_labels[prop] = value_label
 	_value_formats[prop] = fmt
-	value_label.text = fmt % float(_params.get(prop))
+	value_label.text = _format_value(fmt, _params.get(prop))
 
 
 func _color(title: String, prop: String, swatches: Array[Color]) -> void:
@@ -314,7 +381,7 @@ func _on_slider(value: float, prop: String, fmt: String, value_label: Label) -> 
 	if _suspend:
 		return
 	_params.set(prop, value)
-	value_label.text = fmt % value
+	value_label.text = _format_value(fmt, value)
 	_apply()
 
 
@@ -340,13 +407,17 @@ func _on_option(index: int, prop: String, values: Array[String]) -> void:
 	_apply()
 
 
+func _format_value(fmt: String, value: float) -> String:
+	return fmt % (value * 100.0 if fmt.ends_with("%%") else value)
+
+
 func _refresh_labels() -> void:
 	for prop in _value_labels:
 		var label := _value_labels[prop] as Label
 		if label == null:
 			continue
 		var fmt: String = _value_formats.get(prop, "%.2f")
-		label.text = fmt % float(_params.get(prop))
+		label.text = _format_value(fmt, _params.get(prop))
 
 
 func _apply() -> void:
@@ -369,11 +440,11 @@ func _randomize() -> void:
 	fresh.height = rng.randf_range(1.55, 1.95)
 	fresh.build = rng.randf_range(0.25, 0.85)
 	fresh.head_size = rng.randf_range(0.9, 1.12)
-	fresh.skin = Palettes.SKIN[rng.randi(Palettes.SKIN.size())]
-	fresh.hair_style = Palettes.HAIR_STYLES[rng.randi(Palettes.HAIR_STYLES.size())]
-	fresh.hair_color = Palettes.HAIR[rng.randi(Palettes.HAIR.size())]
-	fresh.eye_color = Palettes.EYES[rng.randi(Palettes.EYES.size())]
-	var outfit := Palettes.OUTFIT_PAIRS[rng.randi(Palettes.OUTFIT_PAIRS.size())]
+	fresh.skin = Palettes.SKIN[rng.randi_range(0, Palettes.SKIN.size() - 1)]
+	fresh.hair_style = Palettes.HAIR_STYLES[rng.randi_range(0, Palettes.HAIR_STYLES.size() - 1)]
+	fresh.hair_color = Palettes.HAIR[rng.randi_range(0, Palettes.HAIR.size() - 1)]
+	fresh.eye_color = Palettes.EYES[rng.randi_range(0, Palettes.EYES.size() - 1)]
+	var outfit: Array = Palettes.OUTFIT_PAIRS[rng.randi_range(0, Palettes.OUTFIT_PAIRS.size() - 1)]
 	fresh.top_color = outfit[0]
 	fresh.bottom_color = outfit[1]
 	fresh.sleeve_length = rng.randf_range(0.15, 1.0)
@@ -419,9 +490,16 @@ func _slot_index() -> int:
 func _export_scene() -> void:
 	if _character == null:
 		return
-	var packed := PackedScene.pack(_character)
+	# Save the generated rig and clips without the script that builds them again.
+	var avatar := _character.export_copy()
+	for child in avatar.find_children("*", "", true, false):
+		child.owner = avatar
+	var packed := PackedScene.new()
+	var error := packed.pack(avatar)
+	avatar.free()
 	var path := "user://character_%d.tscn" % Time.get_ticks_msec()
-	var error := ResourceSaver.save(packed, path)
+	if error == OK:
+		error = ResourceSaver.save(packed, path)
 	if error == OK:
 		_status_label.text = "Exported %s" % path.get_file()
 	else:

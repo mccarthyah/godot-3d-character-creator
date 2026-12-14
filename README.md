@@ -1,13 +1,15 @@
 # Godot 3D Character Creator
 
-A self-contained 3D character creator built with **Godot 4.8**. The avatar is
+A self-contained 3D character creator built with **Godot 4.7.2**. The avatar is
 assembled entirely from procedural meshes at runtime — there are no imported
 models, textures or audio files in this repository, so the project opens and
 runs with a clean checkout.
 
+![Character creator preview](docs/character-creator.png)
+
 ## Running
 
-1. Install Godot 4.8 (stable) from <https://godotengine.org>.
+1. Install Godot 4.7.2 (stable) from <https://godotengine.org>.
 2. Open this folder as a project (or import `project.godot`).
 3. Press **F5** / **Play**. `res://scenes/main.tscn` is the entry point.
 
@@ -21,11 +23,17 @@ way; nothing depends on editor-only features.
 | Left mouse drag (outside the panel) | Orbit the camera |
 | Right / middle mouse drag | Pan the look-at point |
 | Mouse wheel | Zoom |
+| Face / Full body | Frame the head or reset the view to the whole character |
 | `Esc` | Release the mouse (and close popups) |
-| `1` / `2` / `0` | Play the idle loop / wave once / stop the clip |
+| `1` | Idle with breathing and a small shift in posture |
+| `2` | Wave once |
+| `3` | Walk in place |
+| `4` | Jump and land |
+| `5` | Hold a crouch |
+| `0` | Stop and stand still |
 
-The numeric keys are demo shortcuts for the two built-in clips; the rest of
-the animation API is callable from code (see below).
+Use the Animations panel or the number keys. The preview starts in idle.
+Jump and wave play once, then return to the previous loop or standing pose.
 
 Everything else lives in the left panel:
 
@@ -46,9 +54,11 @@ Everything else lives in the left panel:
 ```
 scenes/main.tscn              scene graph (root, avatar, camera rig, UI)
 scripts/main.gd               environment, lights, stage, wiring
-scripts/character.gd          builds every mesh, drives the avatar, hosts the joint pivots and clip library
+scripts/character.gd          proportions, joint pivots and animation library
+scripts/avatar_motion.gd      joint animation and foot placement
+scripts/avatar_details.gd     facial features, hairstyles, accessories and clothing
 scripts/character_params.gd   plain-data container for all tweaks
-scripts/mesh_factory.gd       lathe / sphere-cap / radial-image builders
+scripts/mesh_factory.gd       elliptical profiles, tapered curves and primitive meshes
 scripts/material_factory.gd   the handful of StandardMaterial3D looks
 scripts/palettes.gd           curated colours used by the swatches + randomizer
 scripts/camera_controller.gd  orbit / pan / zoom rig
@@ -58,50 +68,53 @@ scripts/preset_store.gd       JSON preset persistence in user://
 
 ### How the avatar is built
 
-* Limbs, hands and feet use Godot's parametric `CapsuleMesh` / `SphereMesh`
-  resources, so changing a length only updates a property.
-* The torso, shirt, trousers and ponytail are revolved profiles ("lathes"):
-  a list of `(radius, height)` samples is turned into triangle strips and
-  capped with fans. Profiles are recomputed whenever height, build or garment
-  length changes.
-* Hair is a `SphereMesh` cap (`MeshFactory.sphere_cap`) whose cut angle is
-  selected per style; longer styles add a back mass, a ponytail tube or a
-  cluster of curl spheres.
-* Eyes are layered spheres (sclera, iris, pupil, specular glint) inside an
-  eye group that is squashed for a procedural blink.
-
-All builders use `SurfaceTool` with `generate_normals()`, so winding is
-outward-facing and shading is smooth without hand-written normals.
+* The head and garments use elliptical cross sections with independent width,
+  depth and forward offset. Tapered curves shape the hair, brows, smile and trim.
+* The eyes share a blink pivot. The irises, pupils and catchlights are separate
+  pieces, so changing eye colour preserves the highlights.
+* Height and head size adjust joint positions and scales. Each arm and leg keeps
+  its joint nodes when the user changes sleeve or trouser length.
+* The six hairstyles share a head shape. Changing styles or putting on a cap
+  rebuilds only the hair. Colour changes update shared materials.
 
 ### Animation
 
-The avatar doubles as its own rig. The limb chains are node hierarchies —
-`ArmL/ArmRest/UpperArm/Forearm/Hand` and `LegL/LegRest/Thigh/Shin/Foot` — so
-rotating a joint node poses everything below it. The rebuild-time rest pose
-(7° shoulder abduction, 4° leg splay, skull offset) is carried by dedicated
-`ArmRest`/`LegRest` nodes and the `NeckPivot`, which keeps animation and the
-geometry rebuild from overwriting each other.
+![Idle, walk, crouch and jump](docs/animation-preview.webp)
 
-Clips are authored in code (`_make_idle_clip`, `_make_wave_clip`) and registered
-in an `AnimationLibrary` on a child `AnimationPlayer`, so the project keeps its
-"no imported assets" property. Animating node transforms rather than meshes
-means clips survive every rebuild: changing height or build re-generates the
-geometry underneath while the pose keeps playing.
+The rig scales with the character. Its hip pivot drives both leg chains and
+the chest, which carries the arms, neck and head. During clip construction,
+a two-link leg solver computes thigh, knee and ankle rotations from foot
+targets. The resulting tracks are ordinary Godot animations and remain
+valid when the creator rebuilds clothing or changes body proportions.
 
-* `play_animation(name, suspend_blink := false)` starts a clip; returns `false`
-  for an unknown name.
-* `stop_animation()` returns to the rest pose and resumes the procedural blink.
-* `is_playing(name)` and `get_animation_names()` query state.
-* Passing `suspend_blink = true` hands the eyes to the clip; the procedural
-  blink stands down instead of fighting it.
-* The `AnimationPlayer` is packed by the `.tscn` export, so exported characters
-  carry their clips with them.
+Call `play_animation("walk")` on the creator's character node to start a
+loop. Use `stop_animation()` for the neutral pose. The optional second
+argument to `play_animation` suspends blinking while the clip plays.
+
+Exported scenes start in the neutral pose and include all five clips on a
+child `AnimationPlayer`. To play a walk and jump from a script on the exported
+root, use the built-in player directly.
+
+```gdscript
+func _ready() -> void:
+    $AnimationPlayer.play("walk")
+
+func jump() -> void:
+    $AnimationPlayer.play("jump", 0.12)
+    $AnimationPlayer.queue("walk")
+```
+
+Walk cycles in place. Move the character root with your game controller.
+Jump supplies visual lift on the hips. If your physics controller also moves
+the root vertically, account for that lift before using both together.
+
+After importing the project, run the motion checks with
+`godot --headless --script res://tests/avatar_motion_test.gd`.
 
 ### Data flow
 
 `CreatorUI` owns a `CharacterParams` instance. Every slider, swatch or option
-mutates it and forwards it to `Character.set_params()`, which applies colours
-immediately and marks the geometry dirty. `Character._process()` performs one
+mutates it and forwards it to `Character.set_params()`, which queues the update for the next frame. `Character._process()` performs one
 rebuild per frame at most, which keeps dragging sliders smooth.
 
 ## Design notes
@@ -109,7 +122,7 @@ rebuild per frame at most, which keeps dragging sliders smooth.
 * **No external assets.** Everything is generated from primitives; the
   project is portable and tiny.
 * **Deterministic structure.** Bone-free: each limb is a node hierarchy of
-  capsules, so clothing and accessories follow the same transforms. The same
+  meshes, so clothing and accessories follow the same transforms. The same
   hierarchy is the animation rig — clips are node transforms, not skinned
   meshes.
 * **User data.** Presets and exported scenes go to `user://`, never into the
@@ -117,10 +130,6 @@ rebuild per frame at most, which keeps dragging sliders smooth.
 
 ## Possible next steps
 
-* Add more hair styles by extending `HAIR_CUT` and the cap/back-mass logic in
-  `Character`.
-* Add new garment meshes by reusing `MeshFactory.lathe` with custom profiles.
-* Add an `AnimationTree` state machine (idle → walk → wave) on top of the
-  existing clips, plus IK foot planting if a walk cycle is added.
+* Add hairstyles in `avatar_details.gd` and update the style options and palettes.
 * Swap the node-transform rig for a `Skeleton3D` with per-vertex skin weights
-  if smooth elbow/knee bending is ever preferred to rigid capsule segments.
+  if smooth elbow and knee bending is needed.

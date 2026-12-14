@@ -11,13 +11,13 @@ const ACCESSORIES := ["none", "glasses", "cap"]
 var height: float = 1.78          # metres, floor to crown of head
 var build: float = 0.5            # 0 = slim, 1 = broad / heavy
 var head_size: float = 1.0        # multiplier on the head radius
-var skin: Color = Color(0.70, 0.51, 0.38)
+var skin: Color = Color("e9a373")
 var hair_style: String = "short"
-var hair_color: Color = Color(0.24, 0.16, 0.10)
-var eye_color: Color = Color(0.24, 0.42, 0.72)
-var top_color: Color = Color(0.32, 0.52, 0.92)
-var bottom_color: Color = Color(0.22, 0.25, 0.34)
-var sleeve_length: float = 0.55    # 0 = sleeveless, 1 = full length
+var hair_color: Color = Color("503039")
+var eye_color: Color = Color("338c9a")
+var top_color: Color = Color("138e95")
+var bottom_color: Color = Color("33405e")
+var sleeve_length: float = 1.0    # 0 = sleeveless, 1 = full length
 var bottom_length: float = 1.0     # 0 = shorts, 1 = full trousers
 var accessory: String = "none"     # none | glasses | cap
 

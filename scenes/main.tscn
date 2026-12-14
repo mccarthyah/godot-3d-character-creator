@@ -16,12 +16,15 @@ script = ExtResource("3_camera")
 
 [node name="Camera" type="Camera3D" parent="CameraRig"]
 current = true
-fov = 45.0
+fov = 33.0
 near = 0.05
 far = 80.0
 position = Vector3(0.0, 0.6, 4.3)
 
-[node name="UI" type="Control" parent="."]
+[node name="Overlay" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="UI" type="Control" parent="Overlay"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
