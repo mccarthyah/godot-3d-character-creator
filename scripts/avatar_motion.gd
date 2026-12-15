@@ -17,7 +17,7 @@ const KICKS := ["low_kick", "mid_kick", "high_kick"]
 const STRIKES := ["jab", "cross", "hook", "uppercut"] + KICKS
 const ONE_SHOTS := ["jump", "wave", "crouch"] + STRIKES
 const DURATIONS := {
-	"idle": 4.0, "walk": 1.0, "jump": 1.05, "crouch": 1.8, "wave": 1.6,
+	"idle": 4.0, "walk": 1.0, "jump": 1.05, "crouch": 1.5, "wave": 1.6,
 	"fight_idle": 1.65, "jab": 0.43, "cross": 0.56, "hook": 0.62, "uppercut": 0.66,
 	"low_kick": 0.68, "mid_kick": 0.78, "high_kick": 0.90
 }
@@ -117,8 +117,8 @@ func _pose(key: String, phase: float, t: float) -> void:
 			# A complete squat: lower under control, hold briefly, then rise
 			# back upright. The curve starts and ends at zero so the return
 			# pose matches the neutral stance.
-			var descend := smoothstep(0.02, 0.26, phase)
-			var rise := smoothstep(0.50, 0.86, phase)
+			var descend := smoothstep(0.02, 0.24, phase)
+			var rise := smoothstep(0.36, 0.84, phase)
 			bend = descend * (1.0 - rise)
 			breath = 0.002 * (1.0 - cos(cycle))
 			reach = 0.95 * bend
