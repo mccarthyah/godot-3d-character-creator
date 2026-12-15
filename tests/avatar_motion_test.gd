@@ -25,6 +25,8 @@ func _run() -> void:
 	for clip: String in Character.Motion.DURATIONS:
 		var anim := player.get_animation(clip)
 		_check(anim != null, "Missing clip " + clip)
+		if clip in ["jump", "wave", "crouch"]:
+			_check(anim.loop_mode == Animation.LOOP_NONE, "%s loops" % clip)
 		if anim == null:
 			continue
 		for k in anim.get_track_count():
@@ -69,6 +71,7 @@ func _run() -> void:
 
 	_check_fight_clips(avatar, player)
 	_check_idle_transitions(avatar, player, scene.get_node("Overlay/UI"))
+	_check_one_shot_returns(avatar, player)
 	avatar.play_animation("walk")
 	player.advance(0.5)
 	avatar.play_animation("jump")
@@ -183,6 +186,28 @@ func _check_idle_transitions(avatar: Character, player: AnimationPlayer, ui: Cre
 	ui._preview("walk")
 	_check(avatar._stop_tween == null and avatar.is_playing("walk"), "Stop did not yield to a new action")
 	avatar.stop_animation()
+
+
+func _check_one_shot_returns(avatar: Character, player: AnimationPlayer) -> void:
+	var crouch := player.get_animation("crouch")
+	var ticks := int(crouch.length * 60.0) + 15
+	for mode in ["stopped", "idle", "walk"]:
+		avatar.stop_animation()
+		player.advance(0.0)
+		if mode == "idle":
+			avatar.play_animation("idle")
+			player.advance(0.1)
+		elif mode == "walk":
+			avatar.play_animation("walk")
+			player.advance(0.1)
+		avatar.play_animation("crouch")
+		_check(avatar.is_playing("crouch"), "Crouch did not start from " + mode)
+		for tick in ticks:
+			player.advance(1.0 / 60.0)
+		if mode == "stopped":
+			_check(not avatar.is_playing(), "Crouch did not stop after completion")
+		else:
+			_check(avatar.is_playing(mode), "Crouch did not resume " + mode)
 
 
 func is_same_pose(a: Variant, b: Variant) -> bool:

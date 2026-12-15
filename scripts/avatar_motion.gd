@@ -15,7 +15,7 @@ const HIP_Y := 0.4005
 const REST_ARM := -0.23
 const KICKS := ["low_kick", "mid_kick", "high_kick"]
 const STRIKES := ["jab", "cross", "hook", "uppercut"] + KICKS
-const ONE_SHOTS := ["jump", "wave"] + STRIKES
+const ONE_SHOTS := ["jump", "wave", "crouch"] + STRIKES
 const DURATIONS := {
 	"idle": 4.0, "walk": 1.0, "jump": 1.05, "crouch": 2.4, "wave": 1.6,
 	"fight_idle": 1.65, "jab": 0.43, "cross": 0.56, "hook": 0.62, "uppercut": 0.66,

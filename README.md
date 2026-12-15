@@ -255,10 +255,11 @@ targets. The resulting tracks are ordinary Godot animations and remain
 valid when the creator rebuilds clothing or changes body proportions.
 
 Call `play_animation("walk")` on the creator's character node to start a
-loop. Crouch is a looping squat cycle rather than a held pose: it lowers,
-pauses briefly and rises again. Use `stop_animation()` for the neutral pose.
-The optional second argument to `play_animation` suspends blinking while the
-clip plays.
+loop. Jump, wave and crouch are one-shots: they play once, then return to the
+previous clip, or to idle/stop if none was playing. Crouch lowers, pauses
+briefly, rises and returns upright. Use `stop_animation()` for the neutral
+pose. The optional second argument to `play_animation` suspends blinking while
+the clip plays.
 
 Exported scenes start in the neutral pose and include all 13 clips on a
 child `AnimationPlayer`. To play a walk and jump from a script on the exported
