@@ -61,7 +61,9 @@ func _run() -> void:
 			if clip == "jump":
 				_check(peak > 0.15 and low < 0.33, "Jump needs lift and compression")
 			if clip == "crouch":
-				_check(high < 0.30, "Crouch too high")
+				_check(high > 0.38, "Crouch does not return upright")
+				_check(low < 0.30, "Crouch does not descend")
+				_check(high - low > 0.08, "Crouch is static")
 			if clip == "walk":
 				_check(high - low > 0.012, "Walk has no weight transfer")
 

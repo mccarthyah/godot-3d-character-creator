@@ -114,11 +114,16 @@ func _pose(key: String, phase: float, t: float) -> void:
 			swing = 0.44 * cos(cycle - 0.14)
 			elbow = 0.16
 		"crouch":
-			bend = 1.0
+			# A complete squat cycle: lower under control, hold briefly, then
+			# rise back upright. The curve starts and ends at zero so the loop
+			# has no visible seam.
+			var descend := smoothstep(0.02, 0.30, phase)
+			var rise := smoothstep(0.58, 0.88, phase)
+			bend = descend * (1.0 - rise)
 			breath = 0.002 * (1.0 - cos(cycle))
-			reach = 0.95
-			elbow = 0.56
-			spread = 0.12
+			reach = 0.95 * bend
+			elbow = 0.56 * bend
+			spread = 0.12 * bend
 		"jump":
 			# Compression, extension, ballistic flight and a cushioned landing.
 			var windup := smoothstep(0.0, 0.18, phase) * (1.0 - smoothstep(0.18, 0.30, phase))
