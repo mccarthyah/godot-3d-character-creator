@@ -31,6 +31,8 @@ var _character: Character = null
 var _params := CharacterParams.new()
 var _panel: PanelContainer
 var _content: VBoxContainer
+var _main_scroll: ScrollContainer
+var _face_scroll: ScrollContainer
 var _suspend := false
 var _value_labels := {}
 var _value_formats := {}
@@ -98,14 +100,14 @@ func _build() -> void:
 	margin.add_theme_constant_override("margin_bottom", 14)
 	_panel.add_child(margin)
 
-	var scroll := ScrollContainer.new()
-	margin.add_child(scroll)
+	_main_scroll = ScrollContainer.new()
+	margin.add_child(_main_scroll)
 
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 12)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	scroll.add_child(_content)
+	_main_scroll.add_child(_content)
 
 	_build_header()
 	_section("Wardrobe")
@@ -120,10 +122,22 @@ func _build() -> void:
 	_build_body_section()
 	_build_skin_section()
 	_build_hair_section()
-	_build_face_section()
 	_build_preset_section()
 	_build_footer()
 	_build_motion_panel()
+	_face_scroll = ScrollContainer.new()
+	_face_scroll.hide()
+	margin.add_child(_face_scroll)
+	var main_content := _content
+	_content = VBoxContainer.new()
+	_content.add_theme_constant_override("separation", 6)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_face_scroll.add_child(_content)
+	_build_face_section()
+	_content = main_content
+	reset_view_requested.connect(_show_main)
+	hands_view_requested.connect(_show_main)
+	feet_view_requested.connect(_show_main)
 
 
 func _build_motion_panel() -> void:
@@ -214,6 +228,9 @@ func _build_header() -> void:
 	row.add_child(reset)
 	_content.add_child(row)
 
+	var edit := _button("Edit face", _edit_face)
+	edit.custom_minimum_size.y = 36
+	_content.add_child(edit)
 	var sprites := _button("Export 2D sprites…", _open_sprites)
 	sprites.custom_minimum_size.y = 36
 	_content.add_child(sprites)
@@ -248,8 +265,58 @@ func _build_hair_section() -> void:
 
 
 func _build_face_section() -> void:
-	_section("Face")
-	_color("Eye color", "eye_color", Palettes.EYES)
+	var row := HBoxContainer.new()
+	_content.add_child(row)
+	var done := _button("Done", reset_view_requested.emit)
+	done.add_theme_stylebox_override("normal", _flat(PRIMARY_COLOR, 8))
+	row.add_child(done)
+	row.add_child(_button("Reset face", _reset_face))
+	for item in row.get_children():
+		item.custom_minimum_size.y = 36
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_section("Face shape")
+	_wardrobe_row("Shape", "face_shape", CharacterParams.FACE_SHAPES)
+	_face_slider("Jaw width", "jaw_width")
+	_face_slider("Chin length", "chin_length")
+	_section("Eyes")
+	_wardrobe_row("Shape", "eye_shape", CharacterParams.EYE_SHAPES)
+	_face_slider("Size", "eye_size")
+	_face_slider("Spacing", "eye_spacing")
+	_face_slider("Tilt", "eye_tilt")
+	_color("Eye colour", "eye_color", Palettes.EYES)
+	_section("Mouth")
+	_wardrobe_row("Style", "mouth_style", CharacterParams.MOUTHS)
+	_face_slider("Width", "mouth_width")
+	_face_slider("Height", "mouth_height")
+	_section("Eyebrows")
+	_wardrobe_row("Style", "brow_style", CharacterParams.BROWS)
+	_face_slider("Height", "brow_height")
+	_face_slider("Thickness", "brow_thickness")
+	_face_slider("Tilt", "brow_tilt")
+
+
+func _face_slider(label: String, prop: String) -> void:
+	var limits: Vector2 = CharacterParams.FACE_RANGES[prop]
+	var tilt := prop.ends_with("_tilt")
+	_slider(label, limits.x, limits.y, 1.0 if tilt else 0.01, prop, "%.0f°" if tilt else "%.0f%%")
+
+
+func _edit_face() -> void:
+	if _character.is_playing() and not _character.is_playing("idle"):
+		_character.stop_animation()
+	_main_scroll.hide()
+	_face_scroll.show()
+	face_view_requested.emit()
+
+
+func _show_main() -> void:
+	_face_scroll.hide()
+	_main_scroll.show()
+
+
+func _reset_face() -> void:
+	_params.copy_face(CharacterParams.new())
+	set_params(_params)
 
 
 func _build_outfit_section() -> void:
@@ -310,7 +377,7 @@ func _build_footer() -> void:
 	views.anchor_top = 0.93
 	views.anchor_bottom = 0.98
 	views.add_theme_constant_override("separation", 8)
-	views.add_child(_button("Face", face_view_requested.emit))
+	views.add_child(_button("Face", _edit_face))
 	views.add_child(_button("Hands", _inspect_hands))
 	views.add_child(_button("Feet", feet_view_requested.emit))
 	views.add_child(_button("Full body", reset_view_requested.emit))
@@ -531,6 +598,12 @@ func _randomize() -> void:
 	fresh.skin = Palettes.SKIN[rng.randi_range(0, Palettes.SKIN.size() - 1)]
 	fresh.hair_style = Palettes.HAIR_STYLES[rng.randi_range(0, Palettes.HAIR_STYLES.size() - 1)]
 	fresh.hair_color = Palettes.HAIR[rng.randi_range(0, Palettes.HAIR.size() - 1)]
+	for prop in CharacterParams.FACE_STYLES:
+		fresh.set(prop, CharacterParams.FACE_STYLES[prop].keys().pick_random())
+	for prop in CharacterParams.FACE_RANGES:
+		var limits: Vector2 = CharacterParams.FACE_RANGES[prop]
+		var step := 1.0 if prop.ends_with("_tilt") else 0.01
+		fresh.set(prop, snappedf(lerpf(limits.x, limits.y, rng.randf_range(0.18, 0.82)), step))
 	fresh.eye_color = Palettes.EYES[rng.randi_range(0, Palettes.EYES.size() - 1)]
 	var outfit: Array = Palettes.OUTFIT_PAIRS[rng.randi_range(0, Palettes.OUTFIT_PAIRS.size() - 1)]
 	fresh.top_color = outfit[0]

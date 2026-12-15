@@ -46,6 +46,11 @@ func _render() -> void:
 	params.outfit = "astral"
 	params.hat = "wizard"
 	params.cape = "night"
+	params.face_shape = "heart"
+	params.eye_shape = "round"
+	params.eye_size = 1.12
+	params.mouth_style = "laugh"
+	params.brow_style = "arched"
 	params.head_size = 1.18
 	params.build = 1.0
 	ui.set_params(params)

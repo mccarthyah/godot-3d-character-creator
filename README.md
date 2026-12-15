@@ -45,7 +45,8 @@ machine.
 | Left mouse drag (outside the panel) | Orbit the camera |
 | Right / middle mouse drag | Pan the look-at point |
 | Mouse wheel | Zoom |
-| Face / Hands / Feet | Inspect facial hair, gloves or footwear up close |
+| Edit face / Face | Open the face editor and centre the camera on the head |
+| Hands / Feet | Inspect gloves or footwear up close |
 | Full body | Return to the whole character |
 | `Esc` | Release the mouse (and close popups) |
 | `1` | Idle with breathing and a small shift in posture |
@@ -130,6 +131,26 @@ round down for the file index. Use the remainder as the frame within that file.
 The JSON includes the ground anchor in pixels from the top
 left, loop flags and exact playback rates to preserve clip duration.
 
+## Facial features
+
+Choose **Edit face** in the sidebar or **Face** below the preview. Use the
+arrows or dropdowns to try styles, then fine-tune them with the sliders.
+
+| Feature | Styles | Adjustments |
+| --- | --- | --- |
+| Face | Classic, round, oval, square, heart | Jaw width and chin length |
+| Eyes | Classic, round, almond, relaxed | Size, spacing, tilt and colour |
+| Mouth | Smile, neutral, smirk, grin, laugh, frown, surprised | Width and height |
+| Eyebrows | Soft, straight, arched, angled, worried, none | Height, thickness and tilt |
+
+**Reset face** restores the default features and eye colour while keeping
+the body, skin, hair and wardrobe. **Done** returns to the full-body view.
+Save the look in a preset slot to reuse it. Older presets keep their saved
+eye colour and use the classic face. The current face appears in both the
+3D scene and every direction of a sprite export.
+
+![Eight examples rendered in the face editor](docs/face-options.png)
+
 ## Wardrobe
 
 Use the arrows to try the next or previous item, or open a list to pick a
@@ -166,7 +187,7 @@ and dresses have fitted leggings. Sleeves adjust separately.
 * **Skin** - skin tone swatch row plus a fine-grained colour picker.
 * **Hair** - six styles (bald, short, bob, long, ponytail, curly) and a colour
   picker with swatches.
-* **Face** - eye colour. Glasses are under **Wardrobe**.
+* **Edit face** - [facial features](#facial-features). Glasses and beards are under **Wardrobe**.
 * **Presets** - save the current look to slot A/B/C and load it again later.
   Presets live in `user://presets/` and survive editor restarts. Older
   presets with the cap accessory load it as a hat in the original top colour.
@@ -182,7 +203,8 @@ scenes/main.tscn              scene graph (root, avatar, camera rig, UI)
 scripts/main.gd               environment, lights, stage, wiring
 scripts/character.gd          proportions, joint pivots and animation library
 scripts/avatar_motion.gd      joint animation and foot placement
-scripts/avatar_details.gd     facial features, hairstyles, accessories and clothing
+scripts/avatar_details.gd     hairstyles, accessories, materials and clothing
+scripts/face_geometry.gd      head profile, eye placement, brows and mouth
 scripts/wardrobe_catalog.gd   stable style IDs, labels and camera clearance
 scripts/wardrobe_parts.gd     shared mesh builders and dye materials
 scripts/headwear.gd           helmets, crowns and hats
@@ -205,7 +227,8 @@ scripts/preset_store.gd       JSON preset persistence in user://
 ### How the avatar is built
 
 * The head and garments use elliptical cross sections with independent width,
-  depth and forward offset. Tapered curves shape the hair, brows, smile and trim.
+  depth and forward offset. Brows and mouths follow the head surface as the
+  jaw changes. Tapered curves shape the hair and trim.
 * The eyes share a blink pivot. The irises, pupils and catchlights are separate
   pieces, so changing eye colour preserves the highlights.
 * Height and head size adjust joint positions and scales. Each arm and leg keeps
@@ -269,6 +292,7 @@ a graphical renderer and exercises the full sprite export.
 ```bash
 godot --headless --script res://tests/avatar_motion_test.gd
 godot --headless --script res://tests/wardrobe_test.gd
+godot --headless --script res://tests/face_features_test.gd
 godot --headless --script res://tests/sprite_export_test.gd
 godot --script res://tests/sprite_export_test.gd -- --full
 ```

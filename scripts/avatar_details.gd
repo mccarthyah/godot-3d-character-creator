@@ -23,6 +23,7 @@ var _cuff := MaterialFactory.cloth(Color.WHITE, 0.81)
 var _cream := MaterialFactory.cloth(Color("fff3d9"), 0.76)
 var _gold := MaterialFactory.cloth(Color("ffac36"), 0.5)
 var _rubber := MaterialFactory.cloth(Color("293147"), 0.86)
+var _face := preload("res://scripts/face_geometry.gd").new()
 var _hair_root: Node3D
 var _glasses: Node3D
 var _cap: Node3D
@@ -48,6 +49,7 @@ func update_look(p: CharacterParams) -> void:
 	_locks.albedo_color = p.hair_color.lightened(0.055)
 	_brow.albedo_color = p.hair_color.darkened(0.32)
 	_iris.albedo_color = p.eye_color
+	var jaw_changed := _face.update(p)
 	_top.albedo_color = p.top_color
 	_rib.albedo_color = p.top_color.darkened(0.22)
 	_panel.albedo_color = p.top_color.lightened(0.10)
@@ -58,8 +60,8 @@ func update_look(p: CharacterParams) -> void:
 	_shoes.tint(p.shoe_color)
 	_gloves.tint(p.glove_color)
 	_beard.tint(p.beard_color)
-	if _beard_mount.get_meta("style", "") != p.facial_hair:
-		_beard.build(_beard_mount, p.facial_hair)
+	if jaw_changed or _beard_mount.get_meta("style", "") != p.facial_hair:
+		_beard.build(_beard_mount, p.facial_hair, _face.jaw_point)
 	clothes.tint(p.top_color)
 	clothes.contrast.albedo_color = p.bottom_color
 	capes.tint(p.cape_color)
@@ -121,16 +123,6 @@ func _curve(parent: Node, label: String, mat: Material, path: Array,
 
 
 func make_face(head: Node3D) -> Node3D:
-	# A broad forehead, cheeks, a short jaw and a slightly forward chin.
-	_part(head, "Face", M.profile([
-		Vector4(0.09, -0.925, 0.10, 0.16), Vector4(0.34, -0.89, 0.37, 0.14),
-		Vector4(0.55, -0.81, 0.56, 0.11), Vector4(0.72, -0.69, 0.70, 0.075),
-		Vector4(0.845, -0.53, 0.81, 0.035), Vector4(0.925, -0.33, 0.875, 0),
-		Vector4(0.947, -0.10, 0.90, -0.016), Vector4(0.96, 0.20, 0.91, -0.025),
-		Vector4(0.924, 0.43, 0.88, -0.04), Vector4(0.835, 0.63, 0.79, -0.05),
-		Vector4(0.68, 0.80, 0.66, -0.05), Vector4(0.48, 0.915, 0.48, -0.05),
-		Vector4(0.25, 0.98, 0.25, -0.05), Vector4(0.04, 1, 0.04, -0.05)
-	], 56, 0.9), _skin)
 	var eyes := group(head, "Eyes")
 	eyes.position.y = -0.108
 	_freckles.metallic_specular = 0.0
@@ -141,8 +133,6 @@ func make_face(head: Node3D) -> Node3D:
 		_oval(head, "Ear", _skin, Vector3(0.935 * s, -0.185, 0), Vector3(0.153, 0.211, 0.134))
 		_oval(head, "InnerEar", _warm, Vector3(0.99 * s, -0.19, 0.088), Vector3(0.072, 0.115, 0.046))
 		var eye := group(eyes, "Left" if s < 0 else "Right")
-		eye.position = Vector3(0.358 * s, 0, 0.826)
-		eye.rotation.y = s * 0.31
 		_oval(eye, "Lash", _ink, Vector3(0, 0.016, 0.003), Vector3(0.176, 0.215, 0.054))
 		_oval(eye, "White", _white, Vector3(0, -0.005, 0.014), Vector3(0.17, 0.205, 0.062))
 		_oval(eye, "IrisRing", _ink, Vector3(-s * 0.012, 0.005, 0.044), Vector3(0.135, 0.177, 0.059))
@@ -150,14 +140,11 @@ func make_face(head: Node3D) -> Node3D:
 		_oval(eye, "Pupil", _pupil, Vector3(-s * 0.013, 0.023, 0.081), Vector3(0.099, 0.13, 0.044))
 		_oval(eye, "Catchlight", _glint, Vector3(-0.053, 0.086, 0.12), Vector3.ONE * 0.041)
 		_oval(eye, "Spark", _glint, Vector3(0.048, -0.057, 0.119), Vector3.ONE * 0.016)
-		_curve(head, "Brow", _brow, [Vector3(s * 0.195, 0.205, 0.878), Vector3(s * 0.285, 0.284, 0.87),
-			Vector3(s * 0.46, 0.295, 0.80), Vector3(s * 0.56, 0.185, 0.738)], Vector4(0.017, 0.068, 0.048, 0.004))
 		for spot: Vector3 in [Vector3(0.476, -0.374, 0.773), Vector3(0.56, -0.408, 0.708), Vector3(0.617, -0.348, 0.691)]:
 			spot.x *= s
 			_oval(head, "Freckle", _freckles, spot, Vector3(0.019, 0.019, 0.012)).rotation.y = s * 0.56
 	_oval(head, "Nose", _warm, Vector3(0, -0.285, 0.878), Vector3(0.098, 0.076, 0.094))
-	_curve(head, "Smile", _ink, [Vector3(-0.224, -0.474, 0.837), Vector3(-0.14, -0.606, 0.866),
-		Vector3(0.135, -0.615, 0.866), Vector3(0.235, -0.461, 0.837)], Vector4(0.009, 0.03, 0.03, 0.008))
+	_face.create(head, eyes, _skin, _brow, _ink)
 	_hair_root = group(head, "Hair")
 	_make_accessories(head)
 	return eyes
