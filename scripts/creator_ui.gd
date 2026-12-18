@@ -333,7 +333,7 @@ func _wardrobe_selectors(grid: GridContainer, portrait: bool) -> void:
 		_option(grid, "Eyewear", "accessory", ["None", "Glasses"], ["none", "glasses"])
 
 
-func _wardrobe_row_bare(box: GridContainer, title: String, prop: String, catalog: Dictionary) -> void:
+func _wardrobe_row_bare(box: Control, title: String, prop: String, catalog: Dictionary) -> void:
 	var values: Array[String] = []
 	values.assign(catalog.keys())
 	var labels: Array[String] = []
@@ -342,11 +342,11 @@ func _wardrobe_row_bare(box: GridContainer, title: String, prop: String, catalog
 	_wardrobe_bare_row(box, title, prop, values, labels)
 
 
-func _eyewear_row_bare(box: GridContainer) -> void:
+func _eyewear_row_bare(box: Control) -> void:
 	_wardrobe_bare_row(box, "Eyewear", "accessory", ["none", "glasses"], ["None", "Glasses"])
 
 
-func _wardrobe_bare_row(box: GridContainer, title: String, prop: String, values: Array[String], labels: Array[String]) -> void:
+func _wardrobe_bare_row(box: Control, title: String, prop: String, values: Array[String], labels: Array[String]) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -354,7 +354,7 @@ func _wardrobe_bare_row(box: GridContainer, title: String, prop: String, values:
 	label.text = title
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.custom_minimum_size.x = _menu_size(57)
+	label.custom_minimum_size.x = _menu_size(57) * 1.15
 	label.add_theme_font_size_override("font_size", _menu_font(16))
 	label.add_theme_color_override("font_color", TEXT_COLOR)
 	row.add_child(label)
@@ -440,21 +440,21 @@ func _build_face_page(box: VBoxContainer) -> void:
 	for item in row.get_children():
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_section(box, "Face shape")
-	_wardrobe_row(box, "Shape", "face_shape", CharacterParams.FACE_SHAPES)
+	_wardrobe_row_bare(box, "Shape", "face_shape", CharacterParams.FACE_SHAPES)
 	_face_slider(box, "Jaw width", "jaw_width")
 	_face_slider(box, "Chin length", "chin_length")
 	_section(box, "Eyes")
-	_wardrobe_row(box, "Shape", "eye_shape", CharacterParams.EYE_SHAPES)
+	_wardrobe_row_bare(box, "Shape", "eye_shape", CharacterParams.EYE_SHAPES)
 	_face_slider(box, "Size", "eye_size")
 	_face_slider(box, "Spacing", "eye_spacing")
 	_face_slider(box, "Tilt", "eye_tilt")
 	_color(box, "Eye colour", "eye_color", Palettes.EYES)
 	_section(box, "Mouth")
-	_wardrobe_row(box, "Style", "mouth_style", CharacterParams.MOUTHS)
+	_wardrobe_row_bare(box, "Style", "mouth_style", CharacterParams.MOUTHS)
 	_face_slider(box, "Width", "mouth_width")
 	_face_slider(box, "Height", "mouth_height")
 	_section(box, "Eyebrows")
-	_wardrobe_row(box, "Style", "brow_style", CharacterParams.BROWS)
+	_wardrobe_row_bare(box, "Style", "brow_style", CharacterParams.BROWS)
 	_face_slider(box, "Height", "brow_height")
 	_face_slider(box, "Thickness", "brow_thickness")
 	_face_slider(box, "Tilt", "brow_tilt")
@@ -919,7 +919,7 @@ func _wardrobe_row(box: Control, title: String, prop: String, catalog: Dictionar
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size.x = _menu_size(57)
+	label.custom_minimum_size.x = _menu_size(57) * 1.15
 	row.add_child(label)
 	var values: Array[String] = []
 	values.assign(catalog.keys())
