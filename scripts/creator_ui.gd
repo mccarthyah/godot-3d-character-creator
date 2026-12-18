@@ -56,6 +56,8 @@ var _force_portrait := false
 var _preview_active := false
 var _suspend := false
 var _value_labels := {}
+var _wardrobe_grid: GridContainer = null
+var _wardrobe_grid_portrait := false
 var _value_formats := {}
 var _swatch_rows: Array = []
 var _tab_buttons: Array[Button] = []
@@ -74,6 +76,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_is_portrait = _viewport_portrait()
 	_build()
+	_wardrobe_grid_portrait = _is_portrait
 	# Let the sheet's children keep working (press/drag) while unhandled
 	# events bubble to the ScrollContainer, so touch-drag scrolls the pages.
 	for scroll in _page_stack.get_children():
@@ -253,14 +256,134 @@ func _build_views_row() -> HBoxContainer:
 
 func _build_wardrobe_page(box: VBoxContainer) -> void:
 	_section(box, "Wardrobe")
-	_wardrobe_row(box, "Hat", "hat", Wardrobe.HATS)
-	_wardrobe_row(box, "Outfit", "outfit", Wardrobe.OUTFITS)
-	_wardrobe_row(box, "Cape", "cape", Wardrobe.CAPES)
-	_wardrobe_row(box, "Shoes", "footwear", Wardrobe.FOOTWEAR)
-	_wardrobe_row(box, "Gloves", "gloves", Wardrobe.GLOVES)
-	_wardrobe_row(box, "Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
-	_option(box, "Eyewear", "accessory", ["None", "Glasses"], ["none", "glasses"])
+	var grid := _new_selector_grid()
+	_wardrobe_grid = grid
+	box.add_child(grid)
+	_wardrobe_selectors(grid, _is_portrait)
 	_build_outfit_section(box)
+
+
+func _rebuild_wardrobe_selectors(portrait: bool) -> void:
+	if _wardrobe_grid == null:
+		return
+	var page := _wardrobe_grid.get_parent()
+	for prop in ["hat", "outfit", "cape", "footwear", "gloves", "facial_hair", "accessory"]:
+		_options.erase(prop)
+	var grid := _wardrobe_grid
+	_wardrobe_grid = _new_selector_grid()
+	page.remove_child(grid)
+	grid.queue_free()
+	page.add_child(_wardrobe_grid)
+	page.move_child(_wardrobe_grid, 2)
+	_wardrobe_selectors(_wardrobe_grid, portrait)
+	_set_content_pass(page.get_parent())
+
+
+func _new_selector_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	return grid
+
+
+func _wardrobe_selectors(grid: GridContainer, portrait: bool) -> void:
+	grid.columns = 2 if portrait else 1
+	if portrait:
+		_wardrobe_cell(grid, "Hat", "hat", Wardrobe.HATS)
+		_wardrobe_cell(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
+		_wardrobe_cell(grid, "Cape", "cape", Wardrobe.CAPES)
+		_wardrobe_cell(grid, "Shoes", "footwear", Wardrobe.FOOTWEAR)
+		_wardrobe_cell(grid, "Gloves", "gloves", Wardrobe.GLOVES)
+		_wardrobe_cell(grid, "Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
+		_eyewear_cell(grid)
+	else:
+		_wardrobe_row(grid, "Hat", "hat", Wardrobe.HATS)
+		_wardrobe_row(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
+		_wardrobe_row(grid, "Cape", "cape", Wardrobe.CAPES)
+		_wardrobe_row(grid, "Shoes", "footwear", Wardrobe.FOOTWEAR)
+		_wardrobe_row(grid, "Gloves", "gloves", Wardrobe.GLOVES)
+		_wardrobe_row(grid, "Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
+		_option(grid, "Eyewear", "accessory", ["None", "Glasses"], ["none", "glasses"])
+
+
+func _wardrobe_cell(box: GridContainer, title: String, prop: String, catalog: Dictionary) -> void:
+	var values: Array[String] = []
+	values.assign(catalog.keys())
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 5)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_cell_head(cell, title, prop)
+	var option := _option_button(prop, values)
+	for id in values:
+		option.add_item(catalog[id])
+	var index := values.find(_params.get(prop))
+	if index >= 0:
+		option.select(index)
+	cell.add_child(option)
+	box.add_child(cell)
+	_options[prop] = {"button": option, "values": values}
+
+
+func _eyewear_cell(box: GridContainer) -> void:
+	var values: Array[String] = ["none", "glasses"]
+	var labels: Array[String] = ["None", "Glasses"]
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 5)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_cell_head(cell, "Eyewear", "accessory")
+	var option := _option_button("accessory", values)
+	for i in labels.size():
+		option.add_item(labels[i], i)
+	var index := values.find(_params.get("accessory"))
+	if index >= 0:
+		option.select(index)
+	cell.add_child(option)
+	box.add_child(cell)
+	_options["accessory"] = {"button": option, "values": values}
+
+
+func _build_cell_head(cell: VBoxContainer, title: String, prop: String) -> void:
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_STOP
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_theme_constant_override("separation", 4)
+	var label := Label.new()
+	label.text = title
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", TEXT_COLOR)
+	head.add_child(label)
+	var prev := _mini_button("<", _cycle.bind(prop, -1))
+	var next := _mini_button(">", _cycle.bind(prop, 1))
+	prev.tooltip_text = "Previous " + title.to_lower()
+	next.tooltip_text = "Next " + title.to_lower()
+	head.add_child(prev)
+	head.add_child(next)
+	cell.add_child(head)
+
+
+func _mini_button(text: String, callable: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(36, 34)
+	button.pressed.connect(callable)
+	button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
+	button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
+	return button
+
+
+func _option_button(prop: String, values: Array[String]) -> OptionButton:
+	var option := OptionButton.new()
+	option.name = prop.capitalize() + "Style"
+	option.fit_to_longest_item = false
+	option.clip_text = true
+	_style_control(option, 46, 18)
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	option.item_selected.connect(_on_option.bind(prop, values))
+	return option
 
 
 func _build_body_page(box: VBoxContainer) -> void:
@@ -550,6 +673,9 @@ func _on_viewport_changed() -> void:
 
 
 func _apply_layout(portrait: bool) -> void:
+	if portrait != _wardrobe_grid_portrait:
+		_rebuild_wardrobe_selectors(portrait)
+		_wardrobe_grid_portrait = portrait
 	_is_portrait = portrait
 	if portrait:
 		# Bottom-sheet drawer: the avatar lives in the visible area above.
@@ -578,7 +704,7 @@ func _apply_layout(portrait: bool) -> void:
 			action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			action.clip_text = true
 			action.custom_minimum_size = Vector2(0, 44)
-			action.add_theme_font_size_override("font_size", 12)
+			action.add_theme_font_size_override("font_size", 14)
 			action.text = action_portrait_texts[i]
 		else:
 			action.size_flags_horizontal = Control.SIZE_FILL
@@ -781,7 +907,7 @@ func _color(box: VBoxContainer, title: String, prop: String, swatches: Array[Col
 	_swatch_rows.append(swatch_row)
 
 
-func _wardrobe_row(box: VBoxContainer, title: String, prop: String, catalog: Dictionary) -> void:
+func _wardrobe_row(box: Control, title: String, prop: String, catalog: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
@@ -821,7 +947,7 @@ func _cycle(prop: String, direction: int) -> void:
 	_on_option(index, prop, _options[prop].values)
 
 
-func _option(box: VBoxContainer, title: String, prop: String, labels: Array[String], values: Array[String]) -> void:
+func _option(box: Control, title: String, prop: String, labels: Array[String], values: Array[String]) -> void:
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
