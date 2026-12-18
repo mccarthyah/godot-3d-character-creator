@@ -8,6 +8,7 @@ var _camera: CameraController
 
 
 func _ready() -> void:
+	_configure_mobile_scale()
 	_setup_environment()
 
 	_character = $CharacterRoot
@@ -120,3 +121,18 @@ func _build_stage() -> void:
 	contact.material_override = shade
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(contact)
+
+
+func _configure_mobile_scale() -> void:
+	# Web canvas pixels can be 2–3 times larger than CSS touch coordinates.
+	# Keep the interface in logical points instead of shrinking it on Retina.
+	var factor := 1.0
+	if OS.has_feature("web"):
+		factor = float(JavaScriptBridge.eval("window.devicePixelRatio || 1"))
+	elif OS.has_feature("ios"):
+		factor = DisplayServer.screen_get_scale()
+	if factor > 1.0:
+		var window := get_tree().root
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		window.content_scale_size = Vector2i.ZERO
+		window.content_scale_factor = factor

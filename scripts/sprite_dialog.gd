@@ -32,7 +32,7 @@ func _ready() -> void:
 	unresizable = true
 	size = _sized()
 	close_requested.connect(_close)
-	get_viewport().size_changed.connect(_on_viewport_changed)
+	get_tree().root.size_changed.connect(_on_viewport_changed)
 	var background := ColorRect.new()
 	background.color = Color("111d30")
 	add_child(background)
@@ -133,7 +133,7 @@ func _on_viewport_changed() -> void:
 
 
 func _screensize() -> Vector2:
-	var viewport := get_viewport()
+	var viewport := get_tree().root
 	return viewport.get_visible_rect().size if viewport != null else Vector2(1280, 800)
 
 

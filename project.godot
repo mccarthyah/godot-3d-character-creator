@@ -24,6 +24,12 @@ window/size/viewport_height=800
 # layout can respond to portrait phone viewports.
 window/stretch/mode="disabled"
 
+window/handheld/orientation=6
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2

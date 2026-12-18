@@ -29,9 +29,9 @@ const PRIMARY_PRESSED := Color("106068")
 const PAGE_ORDER := ["Wardrobe", "Body", "Motion", "Face", "Presets"]
 # Panel size contract — read by the camera to keep the character clear of the
 # chrome. Keep in sync with _apply_layout.
-const SHEET_HEIGHT_FRAC := 0.46
-const PANEL_WIDTH_FRAC := 0.45
-const PANEL_WIDTH_MAX := 420.0
+const SHEET_HEIGHT_FRAC := 0.66
+const PANEL_WIDTH_FRAC := 0.48
+const PANEL_WIDTH_MAX := 460.0
 const PREVIEWS := ["idle", "walk", "jump", "crouch", "wave", "fight_idle"] + Character.Motion.STRIKES + [""]
 const SHORTCUTS := [KEY_1, KEY_3, KEY_4, KEY_5, KEY_2, KEY_F, KEY_J, KEY_K, KEY_L, KEY_U,
 	KEY_Z, KEY_X, KEY_C, KEY_0]
@@ -41,6 +41,10 @@ var _character: Character = null
 var _params := CharacterParams.new()
 var _panel: PanelContainer
 var _header_title: Label
+var _header_bar: VBoxContainer
+var _tools: GridContainer
+var _tools_scroll: ScrollContainer
+var _tools_button: Button
 var _header_actions: Array[Button] = []
 var _preview_button: Button
 var _pages: Dictionary = {}
@@ -132,6 +136,7 @@ func _build() -> void:
 	_panel.add_child(shell)
 	_build_header(shell)
 	_build_nav_and_pages(shell)
+	shell.add_child(_tools_scroll)
 	_build_body()
 	_build_footer(shell)
 	_preview_button = Button.new()
@@ -153,25 +158,32 @@ func _build_body() -> void:
 
 
 func _build_header(shell: VBoxContainer) -> void:
-	var header_bar := HBoxContainer.new()
-	header_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
-	header_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	shell.add_child(header_bar)
+	_header_bar = VBoxContainer.new()
+	shell.add_child(_header_bar)
+	var title_row := HBoxContainer.new()
+	_header_bar.add_child(title_row)
 	_header_title = Label.new()
-	_header_title.text = "CHARACTER CREATOR"
-	_header_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_header_title.add_theme_font_size_override("font_size", 20)
-	_header_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_header_title.text = "Character Studio"
+	_header_title.add_theme_font_size_override("font_size", 19)
 	_header_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_bar.add_child(_header_title)
+	title_row.add_child(_header_title)
+	_tools_button = _button("Tools", _toggle_tools)
+	title_row.add_child(_tools_button)
+	_tools = GridContainer.new()
+	_tools.columns = 4
+	_tools_scroll = ScrollContainer.new()
+	_tools_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tools_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tools.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tools_scroll.add_child(_tools)
+	_tools_scroll.hide()
 	for title in ["Randomize", "Reset", "Layout", "Preview"]:
 		var action := Button.new()
 		action.text = title
 		_style_control(action, 42.0, 15)
-		action.custom_minimum_size.x = 64
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_header_actions.append(action)
-		header_bar.add_child(action)
+		_tools.add_child(action)
 		match title:
 			"Randomize": action.pressed.connect(_randomize)
 			"Reset": action.pressed.connect(_reset)
@@ -259,7 +271,7 @@ func _build_wardrobe_page(box: VBoxContainer) -> void:
 	var grid := _new_selector_grid()
 	_wardrobe_grid = grid
 	box.add_child(grid)
-	_wardrobe_selectors(grid, _is_portrait)
+	_wardrobe_selectors(grid, true)
 	_build_outfit_section(box)
 
 
@@ -288,7 +300,7 @@ func _new_selector_grid() -> GridContainer:
 
 
 func _wardrobe_selectors(grid: GridContainer, portrait: bool) -> void:
-	grid.columns = 2 if portrait else 1
+	grid.columns = 1
 	if portrait:
 		_wardrobe_cell(grid, "Hat", "hat", Wardrobe.HATS)
 		_wardrobe_cell(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
@@ -368,7 +380,7 @@ func _build_cell_head(cell: VBoxContainer, title: String, prop: String) -> void:
 func _mini_button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(36, 34)
+	button.custom_minimum_size = Vector2(44, 44)
 	button.pressed.connect(callable)
 	button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
 	button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
@@ -483,6 +495,7 @@ func _build_presets_page(box: VBoxContainer) -> void:
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", MUTED_COLOR)
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status_label)
 	box.add_child(_button("Export character (.tscn)", _export_scene))
 	box.add_child(_button("Export 2D sprites…", _open_sprites))
@@ -555,6 +568,7 @@ func _reset_face() -> void:
 
 
 func _show_page(title: String) -> void:
+	_close_tools()
 	for name in _pages:
 		var content: VBoxContainer = _pages[name]
 		content.get_parent().visible = name == title
@@ -666,6 +680,7 @@ func _export_scene() -> void:
 # --- Layout --------------------------------------------------------------------
 
 func _on_viewport_changed() -> void:
+	_manual_layout = false
 	if _manual_layout:
 		_apply_layout(_force_portrait)
 		return
@@ -677,6 +692,7 @@ func _apply_layout(portrait: bool) -> void:
 		_rebuild_wardrobe_selectors(portrait)
 		_wardrobe_grid_portrait = portrait
 	_is_portrait = portrait
+	_panel.set_meta("portrait_layout", portrait)
 	if portrait:
 		# Bottom-sheet drawer: the avatar lives in the visible area above.
 		_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -692,80 +708,84 @@ func _apply_layout(portrait: bool) -> void:
 		_panel.offset_top = 12
 		_panel.offset_bottom = -12
 		_panel.offset_right = minf(get_viewport().get_visible_rect().size.x * PANEL_WIDTH_FRAC, PANEL_WIDTH_MAX)
-	# Portrait compacts the chrome so the sheet can fit a phone width:
-	# no title, the actions share the row, and pages scroll with a subtle
-	# auto-playing scrollbar instead of hiding overflow entirely.
-	_header_title.visible = not portrait
-	var action_texts := ["Randomize", "Reset", "Layout", "Preview"]
-	var action_portrait_texts := ["Random", "Reset", "Layout", "Preview"]
+	var vp_size := get_viewport().get_visible_rect().size
+	var panel_width := vp_size.x - 12.0 if portrait else minf(vp_size.x * PANEL_WIDTH_FRAC, PANEL_WIDTH_MAX) - 12.0
+	var compact := panel_width < 400.0 or vp_size.y < 520.0
+	_header_title.visible = true
+	_header_title.text = "Studio" if compact else "Character Studio"
+	_tools.columns = 2 if compact else 4
 	for i in _header_actions.size():
-		var action: Button = _header_actions[i]
-		if portrait:
-			action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			action.clip_text = true
-			action.custom_minimum_size = Vector2(0, 44)
-			action.add_theme_font_size_override("font_size", 14)
-			action.text = action_portrait_texts[i]
-		else:
-			action.size_flags_horizontal = Control.SIZE_FILL
-			action.clip_text = false
-			action.custom_minimum_size = Vector2(64, 42)
-			action.add_theme_font_size_override("font_size", 15)
-			action.text = action_texts[i]
-	_nav.columns = 3
-	_nav.add_theme_constant_override("h_separation", 6)
-	_nav.add_theme_constant_override("v_separation", 4 if portrait else 6)
-	for title in _tabs:
-		var tab: Button = _tabs[title]
-		tab.clip_text = false
-		tab.custom_minimum_size = Vector2(0, 40.0 if portrait else 42.0)
-		tab.add_theme_font_size_override("font_size", 14 if portrait else 15)
+		var action := _header_actions[i]
+		action.text = ["Random", "Reset", "Layout", "Preview"][i]
+		if i == 2:
+			action.disabled = vp_size.y < 520.0
+		action.custom_minimum_size = Vector2(0, 44)
+		action.add_theme_font_size_override("font_size", 20 if portrait else 16)
+	_nav.columns = 3 if portrait or panel_width < 450.0 else 5
+	for tab in _tab_buttons:
+		tab.custom_minimum_size = Vector2(0, 44)
+		tab.add_theme_font_size_override("font_size", 20 if portrait else 16)
 	for swatch_row in _swatch_rows:
-		swatch_row.columns = 5 if portrait else 8
-		swatch_row.custom_minimum_size.y = 0
-	var shell := _panel.get_child(0) as VBoxContainer
-	shell.add_theme_constant_override("separation", 6 if portrait else 8)
+		swatch_row.columns = 4 if portrait else (5 if compact else 8)
+	for chip in _swatch_chips:
+		chip.custom_minimum_size = Vector2(0, 44)
 	for title in _pages:
 		var content: VBoxContainer = _pages[title]
-		content.add_theme_constant_override("separation", 10 if portrait else 12)
 		var scroll := content.get_parent() as ScrollContainer
-		if portrait:
-			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		else:
-			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		scroll.scroll_deadzone = 12
+		var bar := scroll.get_v_scroll_bar()
+		bar.custom_minimum_size.x = 10
 	_apply_control_sizing(portrait)
-	_landscape_views.visible = not portrait and not _preview_active
-	_portrait_views.visible = portrait and not _preview_active
-	var vp_size := get_viewport().get_visible_rect().size
-	var panel_fraction := (_panel.size.x / vp_size.x) if vp_size.x > 0 else 0.33
-	_hint.visible = not portrait and not _preview_active
-	if not portrait:
-		_hint.anchor_left = panel_fraction + 0.04
-	var view_texts := ["Face", "Hands", "Feet", "Full body"]
-	var view_portrait_texts := ["Face", "Hands", "Feet", "Full"]
-	for i in _portrait_views.get_children().size():
+	_landscape_views.hide()
+	_portrait_views.visible = not _preview_active
+	_hint.hide()
+	for i in _portrait_views.get_child_count():
 		var view_btn := _portrait_views.get_child(i) as Button
+		view_btn.text = ["Face", "Hands", "Feet", "Full"][i]
+		view_btn.add_theme_font_size_override("font_size", 18 if portrait else 15)
 		view_btn.clip_text = true
-		view_btn.add_theme_font_size_override("font_size", 13 if portrait else 15)
-		view_btn.text = view_portrait_texts[i] if portrait else view_texts[i]
+		view_btn.custom_minimum_size.x = 44
+	view_changed.emit()
+
+
+func _toggle_tools() -> void:
+	_tools_scroll.visible = not _tools_scroll.visible
+	_page_stack.visible = not _tools_scroll.visible
+	_tools_button.text = "Close" if _tools_scroll.visible else "Tools"
+
+
+func _close_tools() -> void:
+	_tools_scroll.hide()
+	_page_stack.show()
+	_tools_button.text = "Tools"
 
 
 func _apply_control_sizing(portrait: bool) -> void:
 	# Bigger, easier touch targets in portrait; a steady baseline in
 	# landscape. Re-read on every resize so rotating never leaves stale sizes.
-	var min_h := 48.0 if portrait else 44.0
-	_size_children(_panel, min_h)
-	_size_children(_landscape_views, min_h)
-	_size_children(_portrait_views, min_h)
+	var min_h := 56.0 if portrait else 44.0
+	_size_children(_panel, min_h, portrait)
+	_size_children(_landscape_views, min_h, portrait)
+	_size_children(_portrait_views, min_h, portrait)
 
 
-func _size_children(control: Control, min_h: float) -> void:
+func _size_children(control: Control, min_h: float, portrait: bool) -> void:
 	for child in control.get_children():
-		if child is Button and child not in _tab_buttons and child not in _swatch_chips:
+		if not child is Control:
+			continue
+		if child is Label or child is Button or child is LineEdit or child is SpinBox:
+			if not child.has_meta("original_font_size"):
+				child.set_meta("original_font_size", child.get_theme_font_size("font_size"))
+			var original := int(child.get_meta("original_font_size"))
+			child.add_theme_font_size_override("font_size", maxi(original, 20) if portrait else original)
+		if child is Button or child is HSlider or child is SpinBox:
 			child.custom_minimum_size.y = min_h
-		elif child is HSlider or child is ColorPickerButton or child is SpinBox:
-			child.custom_minimum_size.y = min_h
-		_size_children(child, min_h)
+		if child is OptionButton:
+			var popup: PopupMenu = child.get_popup()
+			popup.add_theme_font_size_override("font_size", 21 if portrait else 16)
+			popup.add_theme_constant_override("v_separation", 18 if portrait else 6)
+		_size_children(child, min_h, portrait)
 
 
 func _set_content_pass(control: Control) -> void:
@@ -781,6 +801,9 @@ func _viewport_portrait() -> bool:
 
 
 func _toggle_layout() -> void:
+	_close_tools()
+	if get_viewport().get_visible_rect().size.y < 520.0:
+		return
 	_manual_layout = true
 	_force_portrait = not _is_portrait
 	_apply_layout(_force_portrait)
@@ -788,12 +811,13 @@ func _toggle_layout() -> void:
 
 
 func _toggle_preview() -> void:
+	_close_tools()
 	_preview_active = not _preview_active
 	var hidden := _preview_active
 	_panel.visible = not hidden
-	_landscape_views.visible = not hidden and not _is_portrait
-	_portrait_views.visible = not hidden and _is_portrait
-	_hint.visible = not hidden and not _is_portrait
+	_landscape_views.hide()
+	_portrait_views.visible = not hidden
+	_hint.hide()
 	_preview_button.visible = hidden
 	emit_signal("view_changed")
 
@@ -802,7 +826,7 @@ func _toggle_preview() -> void:
 
 func _panel_style() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("141c2bee")
+	box.bg_color = Color("141c2b")
 	box.border_color = Color("384c6c")
 	box.border_width_left = 1
 	box.border_width_top = 2
@@ -846,10 +870,12 @@ func _section(box: VBoxContainer, title: String) -> void:
 
 
 func _slider(box: VBoxContainer, title: String, min_value: float, max_value: float, step: float, prop: String, fmt: String) -> void:
+	var group := VBoxContainer.new()
 	var row := HBoxContainer.new()
+	group.add_child(row)
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size = Vector2(96, 0)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	var value_label := Label.new()
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -864,8 +890,8 @@ func _slider(box: VBoxContainer, title: String, min_value: float, max_value: flo
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value = clampf(float(_params.get(prop)), min_value, max_value)
 	slider.value_changed.connect(_on_slider.bind(prop, fmt, value_label))
-	row.add_child(slider)
-	box.add_child(row)
+	group.add_child(slider)
+	box.add_child(group)
 	_sliders[prop] = slider
 	_value_labels[prop] = value_label
 	_value_formats[prop] = fmt
@@ -954,6 +980,8 @@ func _option(box: Control, title: String, prop: String, labels: Array[String], v
 	label.custom_minimum_size = Vector2(96, 0)
 	row.add_child(label)
 	var option := OptionButton.new()
+	option.fit_to_longest_item = false
+	option.clip_text = true
 	_style_control(option, 48, 16)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in labels.size():
@@ -971,6 +999,7 @@ func _option(box: Control, title: String, prop: String, labels: Array[String], v
 func _button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
+	button.add_theme_font_size_override("font_size", 16)
 	button.pressed.connect(callable)
 	button.custom_minimum_size.y = 48 if _is_portrait else 44
 	return button

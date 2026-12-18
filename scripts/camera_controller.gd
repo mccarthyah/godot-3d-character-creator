@@ -27,6 +27,7 @@ var _panel: Control = null
 enum View { BODY, FACE, HANDS, FEET }
 var _view := View.BODY
 var _height := 1.78
+var _last_params: CharacterParams
 var _hand_target := Vector3.ZERO
 var _jump_frame := 0.0
 var _frame_tween: Tween
@@ -61,6 +62,8 @@ func _on_viewport_changed() -> void:
 
 
 func _portrait_viewport() -> bool:
+	if is_instance_valid(_panel) and _panel.has_meta("portrait_layout"):
+		return bool(_panel.get_meta("portrait_layout"))
 	var size := get_viewport().get_visible_rect().size
 	return size.y > size.x
 
@@ -77,7 +80,10 @@ func set_panel(panel: Control) -> void:
 
 
 func update_now() -> void:
-	_update_camera()
+	if _last_params != null:
+		frame_avatar(_last_params)
+	else:
+		_update_camera()
 
 
 func _panel_fraction() -> float:
@@ -103,6 +109,7 @@ func _sheet_fraction() -> float:
 
 
 func frame_avatar(p: CharacterParams) -> void:
+	_last_params = p
 	var zoom := distance / _distance()
 	if not _user_zoomed:
 		# No manual framing yet — re-frame for the current aspect.
@@ -119,10 +126,10 @@ func frame_avatar(p: CharacterParams) -> void:
 		# Portrait: fit the whole character (feet to crown incl. hat) in the
 		# visible area above the bottom sheet.
 		var sheet_fraction := _sheet_fraction()
-		var fit_fraction := (1.0 - sheet_fraction) - 0.06
+		var fit_fraction := maxf(0.2, (1.0 - sheet_fraction) - 0.04)
 		var tan_half := tan(deg_to_rad(_camera_fov() * 0.5))
 		var fit_distance := p.height * 1.2 / (2.0 * fit_fraction * tan_half)
-		default_distance = maxf(default_distance * 1.5, fit_distance)
+		default_distance = maxf(default_distance, fit_distance)
 	_look_target = _target() + pan
 	position = _look_target
 	distance = clampf(_distance() * zoom, min_distance, max_distance)
@@ -242,7 +249,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed and not _dragging:
 				_dragging = true
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				if not DisplayServer.is_touchscreen_available():
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			elif not event.pressed:
 				_dragging = false
 				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -250,7 +258,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			_panning = event.pressed
 			if event.pressed:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				if not DisplayServer.is_touchscreen_available():
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
 				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
