@@ -32,15 +32,16 @@ func _ready() -> void:
 	unresizable = true
 	size = _sized()
 	close_requested.connect(_close)
+	get_viewport().size_changed.connect(_on_viewport_changed)
 	var background := ColorRect.new()
 	background.color = Color("111d30")
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var body := VBoxContainer.new()
 	background.add_child(body)
-	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
-	body.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
-	_label(body, "Eight directions", 20 if _portrait_screen() else 24, Color.WHITE)
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16 if _portrait_screen() else 24)
+	body.add_theme_constant_override("separation", 8 if _portrait_screen() else 12)
+	_label(body, "Eight directions", 18 if _portrait_screen() else 24, Color.WHITE)
 	_label(body, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 13 if _portrait_screen() else 15, ACCENT)
 	_settings = GridContainer.new()
 	_settings.columns = 1 if _portrait_screen() else 2
@@ -59,13 +60,13 @@ func _ready() -> void:
 	_custom.max_value = Baker.MAX_PIXELS
 	_custom.value = 96
 	_custom.suffix = "px"
-	_custom.custom_minimum_size.y = 34
+	_custom.custom_minimum_size.y = 40
 	_custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom.value_changed.connect(_describe.unbind(1))
 	_settings.add_child(_custom)
 	_fps = _choice("Frame rate", ["12 fps", "16 fps", "24 fps", "30 fps"], 2)
 	_angle = _choice("Camera angle", ["Level  /  0°", "Raised  /  20°", "Overhead  /  35°"], 1)
-	_summary = _label(body, "", 15, Color("d5dfef"))
+	_summary = _label(body, "", 13 if _portrait_screen() else 15, Color("d5dfef"))
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_progress = ProgressBar.new()
@@ -76,10 +77,11 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
 	body.add_child(row)
 	_back = Button.new()
-	_back.custom_minimum_size = Vector2(100, 40) if _portrait_screen() else Vector2(128, 40)
+	_back.custom_minimum_size = Vector2(120, 44) if _portrait_screen() else Vector2(128, 44)
 	_back.pressed.connect(_back_pressed)
 	row.add_child(_back)
 	_action = Button.new()
+	_action.custom_minimum_size.y = 44
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action.pressed.connect(_activate)
 	for state in ["normal", "hover", "pressed"]:
@@ -89,6 +91,14 @@ func _ready() -> void:
 		_action.add_theme_stylebox_override(state, style)
 	row.add_child(_action)
 	_reset()
+
+
+func _on_viewport_changed() -> void:
+	# Keep the dialog sized and centered to the viewport on resize/orientation change.
+	if not is_visible():
+		return
+	size = _sized()
+	popup_centered()
 
 
 func _screensize() -> Vector2:
@@ -104,7 +114,7 @@ func _portrait_screen() -> bool:
 func _sized() -> Vector2i:
 	var size := _screensize()
 	var width := mini(540, int(size.x * 0.94))
-	var height := mini(530, int(size.y * 0.86))
+	var height := mini(700, int(size.y * 0.94))
 	return Vector2i(width, height)
 
 
@@ -121,7 +131,7 @@ func _choice(caption: String, options: Array, initial: int) -> OptionButton:
 	_label(_settings, caption, 16, Color("d5dfef"))
 	var choice := OptionButton.new()
 	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice.custom_minimum_size.y = 34
+	choice.custom_minimum_size.y = 44
 	for option in options:
 		choice.add_item(option)
 	choice.select(initial)

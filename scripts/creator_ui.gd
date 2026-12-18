@@ -184,7 +184,7 @@ func _build_motion_panel() -> void:
 	_motion_panel.offset_left = -183
 	_motion_panel.offset_right = -26
 	_motion_panel.offset_top = 26
-	_motion_panel.add_theme_constant_override("separation", 6)
+	_motion_panel.add_theme_constant_override("separation", 4)
 	add_child(_motion_panel)
 	_build_motion_into(_motion_panel, false)
 
@@ -200,11 +200,11 @@ func _build_motion_panel() -> void:
 	_motion_strip.anchor_right = 1.0
 	_motion_strip.anchor_top = 0.0
 	_motion_strip.anchor_bottom = 0.0
-	_motion_strip.offset_top = 10
-	_motion_strip.offset_bottom = 64
+	_motion_strip.offset_top = 12
+	_motion_strip.offset_bottom = 76
 	_motion_strip.offset_left = 12
 	_motion_strip.offset_right = -12
-	_motion_strip.custom_minimum_size.y = 54
+	_motion_strip.custom_minimum_size.y = 64
 	_panel.add_child(_motion_strip)
 	_motion_strip.hide()
 	_build_motion_into(_motion_strip, true)
@@ -214,9 +214,9 @@ func _build_motion_into(container: Control, portrait: bool) -> void:
 	var row := VBoxContainer.new() if not portrait else HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6 if not portrait else 5)
 	if portrait:
-		# Force overflow so the strip clips its row and scrolls instead of squishing.
-		row.custom_minimum_size.x = 1400
-		row.custom_minimum_size.y = 40
+		# Let the row size to its content so the strip clips and scrolls
+		# instead of squishing buttons.
+		row.custom_minimum_size.y = 44
 		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -242,14 +242,14 @@ func _build_motion_into(container: Control, portrait: bool) -> void:
 			heading.add_theme_color_override("font_color", SECTION_COLOR)
 			heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if portrait:
-				heading.custom_minimum_size = Vector2(0, 40)
+				heading.custom_minimum_size = Vector2(0, 44)
 				heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(heading)
 		var caption := "Stop" if clip.is_empty() else clip.capitalize()
 		var button := _button(caption, _preview.bind(clip))
 		button.name = caption
-		button.custom_minimum_size = Vector2(84, 40) if portrait else Vector2(0, 38)
+		button.custom_minimum_size = Vector2(92, 44) if portrait else Vector2(0, 44)
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
@@ -317,15 +317,15 @@ func _build_header() -> void:
 	randomize.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(randomize)
 	var reset := _button("Reset", _reset)
-	reset.custom_minimum_size = Vector2(74, 38)
+	reset.custom_minimum_size = Vector2(80, 44)
 	row.add_child(reset)
 	_content.add_child(row)
 
 	var edit := _button("Edit face", _edit_face)
-	edit.custom_minimum_size.y = 36
+	edit.custom_minimum_size.y = 44
 	_content.add_child(edit)
 	var sprites := _button("Export 2D sprites…", _open_sprites)
-	sprites.custom_minimum_size.y = 36
+	sprites.custom_minimum_size.y = 44
 	_content.add_child(sprites)
 
 
@@ -365,7 +365,7 @@ func _build_face_section() -> void:
 	row.add_child(done)
 	row.add_child(_button("Reset face", _reset_face))
 	for item in row.get_children():
-		item.custom_minimum_size.y = 36
+		item.custom_minimum_size.y = 44
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_section("Face shape")
 	_wardrobe_row("Shape", "face_shape", CharacterParams.FACE_SHAPES)
@@ -432,6 +432,7 @@ func _build_preset_section() -> void:
 	_slot_button.add_item("A", 0)
 	_slot_button.add_item("B", 1)
 	_slot_button.add_item("C", 2)
+	_slot_button.custom_minimum_size.y = 44
 	_slot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_slot_button)
 	row.add_child(_button("Save", Callable(self, "_save_preset")))
@@ -476,11 +477,11 @@ func _build_footer() -> void:
 	_portrait_views.anchor_right = 1.0
 	_portrait_views.anchor_top = 1.0
 	_portrait_views.anchor_bottom = 1.0
-	_portrait_views.offset_top = -46
-	_portrait_views.offset_bottom = -8
+	_portrait_views.offset_top = -56
+	_portrait_views.offset_bottom = -10
 	_portrait_views.offset_left = 12
 	_portrait_views.offset_right = -12
-	_portrait_views.custom_minimum_size.y = 38
+	_portrait_views.custom_minimum_size.y = 46
 	_portrait_views.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_child(_portrait_views)
 	_portrait_views.hide()
@@ -495,7 +496,7 @@ func _build_views_row() -> HBoxContainer:
 	views.add_child(_button("Full body", reset_view_requested.emit))
 	for button in views.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 36
+		button.custom_minimum_size.y = 44
 	return views
 
 
@@ -512,8 +513,8 @@ func _apply_layout(portrait: bool) -> void:
 		_margin.anchor_bottom = 1.0
 		_margin.offset_left = 12
 		_margin.offset_right = -12
-		_margin.offset_top = 74
-		_margin.offset_bottom = -58
+		_margin.offset_top = 84
+		_margin.offset_bottom = -64
 		_margin.add_theme_constant_override("margin_left", 10)
 		_margin.add_theme_constant_override("margin_right", 10)
 		_margin.add_theme_constant_override("margin_top", 6)
@@ -579,6 +580,7 @@ func _slider(title: String, min_value: float, max_value: float, step: float, pro
 	slider.min_value = min_value
 	slider.max_value = max_value
 	slider.step = step
+	slider.custom_minimum_size.y = 40
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value = clampf(float(_params.get(prop)), min_value, max_value)
 	slider.value_changed.connect(_on_slider.bind(prop, fmt, value_label))
@@ -600,7 +602,7 @@ func _color(title: String, prop: String, swatches: Array[Color]) -> void:
 
 	var picker := ColorPickerButton.new()
 	picker.edit_alpha = false
-	picker.custom_minimum_size = Vector2(52, 32)
+	picker.custom_minimum_size = Vector2(56, 40)
 	picker.color = _params.get(prop)
 	picker.color_changed.connect(_on_color.bind(prop))
 	row.add_child(picker)
@@ -610,7 +612,7 @@ func _color(title: String, prop: String, swatches: Array[Color]) -> void:
 	var swatch_row := HBoxContainer.new()
 	for swatch in swatches:
 		var chip := Button.new()
-		chip.custom_minimum_size = Vector2(26, 26)
+		chip.custom_minimum_size = Vector2(34, 34)
 		chip.tooltip_text = "#%s" % swatch.to_html()
 		chip.add_theme_stylebox_override("normal", _flat(swatch, 6))
 		chip.add_theme_stylebox_override("hover", _flat(swatch.lightened(0.14), 6))
@@ -631,6 +633,7 @@ func _wardrobe_row(title: String, prop: String, catalog: Dictionary) -> void:
 	option.name = prop.capitalize() + "Style"
 	option.fit_to_longest_item = false
 	option.clip_text = true
+	option.custom_minimum_size.y = 44
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for id in values:
 		option.add_item(catalog[id])
@@ -639,7 +642,7 @@ func _wardrobe_row(title: String, prop: String, catalog: Dictionary) -> void:
 	var prev := _button("<", _cycle.bind(prop, -1))
 	var next := _button(">", _cycle.bind(prop, 1))
 	for button in [prev, next]:
-		button.custom_minimum_size = Vector2(29, 36)
+		button.custom_minimum_size = Vector2(38, 44)
 		button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
 		button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
 	prev.tooltip_text = "Previous " + title.to_lower()
@@ -666,6 +669,7 @@ func _option(title: String, prop: String, labels: Array[String], values: Array[S
 	row.add_child(label)
 
 	var option := OptionButton.new()
+	option.custom_minimum_size.y = 44
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in labels.size():
 		option.add_item(labels[i], i)
@@ -683,6 +687,7 @@ func _button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.pressed.connect(callable)
+	button.custom_minimum_size.y = 44
 	return button
 
 
