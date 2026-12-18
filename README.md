@@ -42,6 +42,14 @@ full-width bottom sheet. Animations render as a horizontally scrolling strip
 just above the controls, Face/Hands/Feet/Full body sit at the bottom of the
 sheet, and dialogs shrink to fit the screen (single-column settings).
 
+The layout is re-read from the viewport on every resize, so it always
+refreshes on orientation change, window resizing and mobile chrome showing or
+hiding; the sprite export dialog re-sizes and re-centers itself while open.
+Portrait and landscape controls are deliberately large enough to be useful on
+touch: buttons and inputs are at least ~44 px tall, swatches are 30 px+, and the
+animations strip, Face/Hands/Feet/Full body row and sprite export dialog all
+use the same sizing.
+
 To produce the same bundle locally:
 
 ```bash
