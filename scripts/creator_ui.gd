@@ -41,6 +41,7 @@ var _character: Character = null
 var _params := CharacterParams.new()
 var _panel: PanelContainer
 var _header_title: Label
+var _header_actions: Array[Button] = []
 var _preview_button: Button
 var _pages: Dictionary = {}
 var _tabs: Dictionary = {}
@@ -56,6 +57,9 @@ var _preview_active := false
 var _suspend := false
 var _value_labels := {}
 var _value_formats := {}
+var _swatch_rows: Array = []
+var _tab_buttons: Array[Button] = []
+var _swatch_chips: Array[Button] = []
 var _sliders := {}
 var _pickers := {}
 var _options := {}
@@ -149,11 +153,12 @@ func _build_header(shell: VBoxContainer) -> void:
 	var header_bar := HBoxContainer.new()
 	header_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
 	header_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	shell.add_child(header_bar)
 	_header_title = Label.new()
 	_header_title.text = "CHARACTER CREATOR"
 	_header_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_header_title.add_theme_font_size_override("font_size", 18 if _is_portrait else 20)
+	_header_title.add_theme_font_size_override("font_size", 20)
 	_header_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_header_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_bar.add_child(_header_title)
@@ -162,13 +167,13 @@ func _build_header(shell: VBoxContainer) -> void:
 		action.text = title
 		_style_control(action, 42.0, 15)
 		action.custom_minimum_size.x = 64
+		_header_actions.append(action)
 		header_bar.add_child(action)
 		match title:
 			"Randomize": action.pressed.connect(_randomize)
 			"Reset": action.pressed.connect(_reset)
 			"Layout": action.pressed.connect(_toggle_layout)
 			"Preview": action.pressed.connect(_toggle_preview)
-
 
 func _build_nav_and_pages(shell: VBoxContainer) -> void:
 	_nav = GridContainer.new()
@@ -187,10 +192,11 @@ func _build_nav_and_pages(shell: VBoxContainer) -> void:
 		tab.toggle_mode = true
 		tab.button_group = _page_buttons
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_control(tab, 44.0 if _is_portrait else 42.0, 15)
+		_style_control(tab, 44.0, 15)
 		_nav.add_child(tab)
 		tab.pressed.connect(_show_page.bind(title))
 		_tabs[title] = tab
+		_tab_buttons.append(tab)
 		var scroll := ScrollContainer.new()
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -200,7 +206,7 @@ func _build_nav_and_pages(shell: VBoxContainer) -> void:
 		_page_stack.add_child(scroll)
 		var content := VBoxContainer.new()
 		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		content.add_theme_constant_override("separation", 14 if _is_portrait else 12)
+		content.add_theme_constant_override("separation", 12)
 		scroll.add_child(content)
 		_pages[title] = content
 		scroll.visible = title == "Wardrobe"
@@ -560,6 +566,47 @@ func _apply_layout(portrait: bool) -> void:
 		_panel.offset_top = 12
 		_panel.offset_bottom = -12
 		_panel.offset_right = minf(get_viewport().get_visible_rect().size.x * PANEL_WIDTH_FRAC, PANEL_WIDTH_MAX)
+	# Portrait compacts the chrome so the sheet can fit a phone width:
+	# no title, the actions share the row, and pages scroll with a subtle
+	# auto-playing scrollbar instead of hiding overflow entirely.
+	_header_title.visible = not portrait
+	var action_texts := ["Randomize", "Reset", "Layout", "Preview"]
+	var action_portrait_texts := ["Random", "Reset", "Layout", "Preview"]
+	for i in _header_actions.size():
+		var action: Button = _header_actions[i]
+		if portrait:
+			action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			action.clip_text = true
+			action.custom_minimum_size = Vector2(0, 44)
+			action.add_theme_font_size_override("font_size", 12)
+			action.text = action_portrait_texts[i]
+		else:
+			action.size_flags_horizontal = Control.SIZE_FILL
+			action.clip_text = false
+			action.custom_minimum_size = Vector2(64, 42)
+			action.add_theme_font_size_override("font_size", 15)
+			action.text = action_texts[i]
+	_nav.columns = 3
+	_nav.add_theme_constant_override("h_separation", 6)
+	_nav.add_theme_constant_override("v_separation", 4 if portrait else 6)
+	for title in _tabs:
+		var tab: Button = _tabs[title]
+		tab.clip_text = false
+		tab.custom_minimum_size = Vector2(0, 40.0 if portrait else 42.0)
+		tab.add_theme_font_size_override("font_size", 14 if portrait else 15)
+	for swatch_row in _swatch_rows:
+		swatch_row.columns = 5 if portrait else 8
+		swatch_row.custom_minimum_size.y = 0
+	var shell := _panel.get_child(0) as VBoxContainer
+	shell.add_theme_constant_override("separation", 6 if portrait else 8)
+	for title in _pages:
+		var content: VBoxContainer = _pages[title]
+		content.add_theme_constant_override("separation", 10 if portrait else 12)
+		var scroll := content.get_parent() as ScrollContainer
+		if portrait:
+			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		else:
+			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_apply_control_sizing(portrait)
 	_landscape_views.visible = not portrait and not _preview_active
 	_portrait_views.visible = portrait and not _preview_active
@@ -568,6 +615,13 @@ func _apply_layout(portrait: bool) -> void:
 	_hint.visible = not portrait and not _preview_active
 	if not portrait:
 		_hint.anchor_left = panel_fraction + 0.04
+	var view_texts := ["Face", "Hands", "Feet", "Full body"]
+	var view_portrait_texts := ["Face", "Hands", "Feet", "Full"]
+	for i in _portrait_views.get_children().size():
+		var view_btn := _portrait_views.get_child(i) as Button
+		view_btn.clip_text = true
+		view_btn.add_theme_font_size_override("font_size", 13 if portrait else 15)
+		view_btn.text = view_portrait_texts[i] if portrait else view_texts[i]
 
 
 func _apply_control_sizing(portrait: bool) -> void:
@@ -581,7 +635,7 @@ func _apply_control_sizing(portrait: bool) -> void:
 
 func _size_children(control: Control, min_h: float) -> void:
 	for child in control.get_children():
-		if child is Button and child.name != "Swatch" and child.name != "Tab":
+		if child is Button and child not in _tab_buttons and child not in _swatch_chips:
 			child.custom_minimum_size.y = min_h
 		elif child is HSlider or child is ColorPickerButton or child is SpinBox:
 			child.custom_minimum_size.y = min_h
@@ -706,17 +760,25 @@ func _color(box: VBoxContainer, title: String, prop: String, swatches: Array[Col
 	row.add_child(picker)
 	box.add_child(row)
 	_pickers[prop] = picker
-	var swatch_row := HBoxContainer.new()
+	# Wrap in a grid so narrow portrait sheets never push past their width.
+	var swatch_row := GridContainer.new()
+	swatch_row.columns = 8
+	swatch_row.add_theme_constant_override("h_separation", 8)
+	swatch_row.add_theme_constant_override("v_separation", 8)
+	swatch_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for swatch in swatches:
 		var chip := Button.new()
 		chip.name = "Swatch"
-		chip.custom_minimum_size = Vector2(40, 40)
+		chip.custom_minimum_size = Vector2(0, 40)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.tooltip_text = "#%s" % swatch.to_html()
 		chip.add_theme_stylebox_override("normal", _flat(swatch, 6))
 		chip.add_theme_stylebox_override("hover", _flat(swatch.lightened(0.14), 6))
 		chip.pressed.connect(_on_swatch.bind(prop, swatch))
 		swatch_row.add_child(chip)
+		_swatch_chips.append(chip)
 	box.add_child(swatch_row)
+	_swatch_rows.append(swatch_row)
 
 
 func _wardrobe_row(box: VBoxContainer, title: String, prop: String, catalog: Dictionary) -> void:
