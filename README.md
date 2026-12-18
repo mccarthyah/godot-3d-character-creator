@@ -45,24 +45,24 @@ e.g. the web demo on a narrow screen), the creator switches to a mobile layout:
 the avatar is framed entirely in the area above the sheet (camera zoom and
 vertical offset are recomputed so the whole character — feet to crown — stays
 visible and never runs behind the controls), and the panel becomes a
-full-width bottom sheet. Animations render as a horizontally scrolling strip
-just above the controls, Face/Hands/Feet/Full body sit pinned to the bottom of
-the sheet, and dialogs shrink to fit the screen — the Export 2D sprites sheet
-keeps its summary and action buttons pinned to the bottom so nothing essential
-gets hidden.
+full-width bottom sheet. The sheet is tabbed — Wardrobe, Body, Motion, Face and
+Presets in a 3-column grid — and the Face/Hands/Feet/Full body row sits pinned
+to the bottom of the sheet, so every page scrolls underneath it. Dialogs shrink
+to fit the screen — the Export 2D sprites sheet keeps its summary and action
+buttons pinned to the bottom so nothing essential gets hidden.
 
 The layout is re-read from the viewport on every resize, so it always
 refreshes on orientation change, window resizing and mobile chrome showing or
 hiding; the sprite export dialog re-sizes and re-centers itself while open.
 Portrait and landscape controls are deliberately large enough to be useful on
 touch: buttons, sliders and pickers are 44 px tall in landscape and 48 px in
-portrait, swatches are 40 px+, and the animations strip, Face/Hands/Feet/Full
-body row and sprite export dialog all use the same sizing (re-applied on every
-resize). The bottom sheet is airy — more spacing between sections and a larger
-header — and every control remains reachable in portrait: the sheet content
-scrolls, the Face/Hands/Feet/Full body row is pinned at the bottom, and every
-settings row in the sprite export dialog stays reachable since the dialog's
-buttons and progress stay pinned to the bottom.
+portrait, swatches are 40 px+, the tab grid and the Face/Hands/Feet/Full body
+row all use the same sizing (re-applied on every resize). The bottom sheet is
+airy — more spacing between sections — and every control remains reachable in
+portrait: each page scrolls, the Face/Hands/Feet/Full body row is pinned at
+the bottom of the sheet, and every settings row in the sprite export dialog
+stays reachable since the dialog's buttons and progress stay pinned to the
+bottom.
 
 To produce the same bundle locally:
 
@@ -97,7 +97,7 @@ machine.
 | `Z` / `X` / `C` | Low / mid / high kick |
 | `0` | Stop and stand still |
 
-Use the Animations panel or the number keys. The preview starts in idle.
+Use the Motion page or the number keys. The preview starts in idle.
 Jump and wave play once, then return to the previous loop or standing pose.
 The **Fight** buttons work with any outfit. Each strike plays once and
 returns to **Fight Idle**. Select **Idle** or **Stop** to leave the stance.
@@ -111,7 +111,7 @@ Drag to a side view to compare reach and kick height.
 
 ![One second of walking in all eight directions at 24 fps](docs/eight-directions.webp)
 
-1. Dress your character and choose **Export 2D sprites** below **Randomize look**.
+1. Dress your character and choose **Export 2D sprites** in the **Presets** page.
 2. Choose **Walk only**, **Movement**, **Fight** or **All animations**. Start with
    96 × 96 pixels, 24 fps and the 20° raised view. The camera angle and framing
    stay fixed throughout the set, independent of the 3D preview.
@@ -170,7 +170,7 @@ left, loop flags and exact playback rates to preserve clip duration.
 
 ## Facial features
 
-Choose **Edit face** in the sidebar or **Face** below the preview. Use the
+Choose the **Face** tab or **Face** below the preview. Use the
 arrows or dropdowns to try styles, then fine-tune them with the sliders.
 
 | Feature | Styles | Adjustments |
@@ -220,18 +220,28 @@ and dresses have fitted leggings. Sleeves adjust separately.
 
 ### Other controls
 
-* **Body** - height, build (shoulder width / bulk) and head size.
-* **Skin** - skin tone swatch row plus a fine-grained colour picker.
-* **Hair** - six styles (bald, short, bob, long, ponytail, curly) and a colour
-  picker with swatches.
-* **Edit face** - [facial features](#facial-features). Glasses and beards are under **Wardrobe**.
-* **Presets** - save the current look to slot A/B/C and load it again later.
-  Presets live in `user://presets/` and survive editor restarts. Older
+The panel is organised as tabbed pages — **Wardrobe**, **Body**, **Motion**,
+**Face** and **Presets** — with the header row giving **Randomize**, **Reset**,
+**Layout** (flip the layout) and **Preview** quick actions.
+
+* **Wardrobe** - hats, outfits, capes, shoes, gloves, beards, glasses and the
+  colours & fit section (fabric, contrast, hat and cape dyes, shoes, gloves,
+  beard, sleeve and hem lengths).
+* **Body** - height, build (shoulder width / bulk) and head size, then skin
+  tone and hair (six styles plus a colour picker with swatches).
+* **Motion** - every animation button (idle, walk, jump, crouch, wave, fight
+  idle, strikes and Stop) with the keyboard shortcut shown on each row.
+* **Face** - the facial features editor: shapes first, sliders for fine-tuning,
+  **Reset face** and **Done** (returns to the full-body view).
+* **Presets** - save the current look to slot A/B/C and load it again later,
+  export the character as a `.tscn` scene, and export 2D sprites. Presets live
+  in `user://presets/` and survive editor restarts. Older
   presets with the cap accessory load it as a hat in the original top colour.
   Presets from before version 3 start with sneakers, bare hands and a clean
   shave. The initial beard colour comes from the saved hair colour.
-* **Export character (.tscn)** - packs the generated avatar into a scene file
-  under `user://` that can be placed in another project.
+
+* **Edit face** - [facial features](#facial-features). Glasses and beards are
+  under **Wardrobe**.
 
 ## Architecture
 

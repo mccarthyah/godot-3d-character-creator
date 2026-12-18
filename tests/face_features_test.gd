@@ -35,7 +35,7 @@ func _run() -> void:
 	base.height = 1.91
 	ui.set_params(base)
 	ui._edit_face()
-	_check(ui._face_scroll.visible and not ui._main_scroll.visible, "Face panel not open")
+	_check(ui._pages["Face"].get_parent().visible and not ui._pages["Wardrobe"].get_parent().visible, "Face panel not open")
 	ui._cycle("face_shape", 1)
 	ui._cycle("eye_shape", 2)
 	ui._cycle("mouth_style", 4)
@@ -87,7 +87,7 @@ func _run() -> void:
 	var wider: MeshInstance3D = head.get_node("FacialHair/Jaw")
 	_check(wider.mesh.get_aabb().size.x > width, "Beard did not follow the wider jaw")
 	ui.reset_view_requested.emit()
-	_check(not ui._face_scroll.visible and ui._main_scroll.visible, "Did not return to wardrobe")
+	_check(not ui._pages["Face"].get_parent().visible and ui._pages["Wardrobe"].get_parent().visible, "Did not return to wardrobe")
 	print("Face checks finished with %d failures" % failures)
 	quit(1 if failures else 0)
 

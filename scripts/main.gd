@@ -16,12 +16,15 @@ func _ready() -> void:
 	_build_stage()
 
 	_camera.set_ui_guard(_ui.get_panel())
+	_camera.set_panel(_ui.get_panel())
 	_ui.bind(_character)
 	_ui.params_changed.connect(_camera.frame_avatar)
 	_ui.reset_view_requested.connect(_camera.reset_view)
 	_ui.face_view_requested.connect(_camera.face_view)
 	_ui.hands_view_requested.connect(_camera.hands_view)
 	_ui.feet_view_requested.connect(_camera.feet_view)
+	_ui.view_changed.connect(_camera.update_now)
+	_camera.update_now()
 
 	var defaults := CharacterParams.new()
 	_character.set_params(defaults)
