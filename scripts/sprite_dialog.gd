@@ -30,7 +30,7 @@ func _ready() -> void:
 	exclusive = true
 	transient = true
 	unresizable = true
-	size = Vector2i(540, 530)
+	size = _sized()
 	close_requested.connect(_close)
 	var background := ColorRect.new()
 	background.color = Color("111d30")
@@ -39,13 +39,13 @@ func _ready() -> void:
 	var body := VBoxContainer.new()
 	background.add_child(body)
 	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
-	body.add_theme_constant_override("separation", 12)
-	_label(body, "Eight directions", 24, Color.WHITE)
-	_label(body, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 15, ACCENT)
+	body.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
+	_label(body, "Eight directions", 20 if _portrait_screen() else 24, Color.WHITE)
+	_label(body, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 13 if _portrait_screen() else 15, ACCENT)
 	_settings = GridContainer.new()
-	_settings.columns = 2
-	_settings.add_theme_constant_override("h_separation", 28)
-	_settings.add_theme_constant_override("v_separation", 10)
+	_settings.columns = 1 if _portrait_screen() else 2
+	_settings.add_theme_constant_override("h_separation", 16 if _portrait_screen() else 28)
+	_settings.add_theme_constant_override("v_separation", 8 if _portrait_screen() else 10)
 	body.add_child(_settings)
 	_set = _choice("Animation set", SETS.keys(), 0)
 	var presets := []
@@ -73,10 +73,10 @@ func _ready() -> void:
 	_progress.show_percentage = false
 	body.add_child(_progress)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
 	body.add_child(row)
 	_back = Button.new()
-	_back.custom_minimum_size = Vector2(128, 40)
+	_back.custom_minimum_size = Vector2(100, 40) if _portrait_screen() else Vector2(128, 40)
 	_back.pressed.connect(_back_pressed)
 	row.add_child(_back)
 	_action = Button.new()
@@ -89,6 +89,23 @@ func _ready() -> void:
 		_action.add_theme_stylebox_override(state, style)
 	row.add_child(_action)
 	_reset()
+
+
+func _screensize() -> Vector2:
+	var viewport := get_viewport()
+	return viewport.get_visible_rect().size if viewport != null else Vector2(1280, 800)
+
+
+func _portrait_screen() -> bool:
+	var size := _screensize()
+	return size.y > size.x
+
+
+func _sized() -> Vector2i:
+	var size := _screensize()
+	var width := mini(540, int(size.x * 0.94))
+	var height := mini(530, int(size.y * 0.86))
+	return Vector2i(width, height)
 
 
 func _label(parent: Control, text: String, font_size: int, color: Color) -> Label:

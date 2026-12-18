@@ -33,6 +33,15 @@ The site uses the character icon in `assets/icon.png` as its web bookmark
 (`config/icon` in `project.godot` + `html/export_icon=true`), so the browser
 tab shows the character instead of the engine's default.
 
+## Portrait layout
+
+When the viewport is taller than it is wide (a phone in portrait orientation,
+e.g. the web demo on a narrow screen), the creator switches to a mobile layout:
+the avatar is framed in the upper half of the screen, and the panel becomes a
+full-width bottom sheet. Animations render as a horizontally scrolling strip
+just above the controls, Face/Hands/Feet/Full body sit at the bottom of the
+sheet, and dialogs shrink to fit the screen (single-column settings).
+
 To produce the same bundle locally:
 
 ```bash

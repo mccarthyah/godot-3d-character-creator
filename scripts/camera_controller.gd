@@ -29,6 +29,8 @@ var _height := 1.78
 var _hand_target := Vector3.ZERO
 var _jump_frame := 0.0
 var _frame_tween: Tween
+var _last_portrait := false
+var _user_zoomed := false
 var _head_y := 1.5
 var _portrait_distance := 1.65
 var _dragging := false
@@ -42,11 +44,31 @@ func _ready() -> void:
 	distance = default_distance
 	_look_target = Vector3(0.0, look_target_y, 0.0)
 	position = _look_target
+	_last_portrait = _portrait_viewport()
+	get_viewport().size_changed.connect(_on_viewport_changed)
 	_update_camera()
+
+
+func _on_viewport_changed() -> void:
+	var portrait := _portrait_viewport()
+	if portrait != _last_portrait:
+		# Orientation flip: re-frame for the new aspect instead of keeping
+		# a stale zoom level.
+		_last_portrait = portrait
+		distance = _distance()
+	_update_camera()
+
+
+func _portrait_viewport() -> bool:
+	var size := get_viewport().get_visible_rect().size
+	return size.y > size.x
 
 
 func frame_avatar(p: CharacterParams) -> void:
 	var zoom := distance / _distance()
+	if not _user_zoomed:
+		# No manual framing yet — re-frame for the current aspect.
+		zoom = 1.0
 	var pan := _look_target - _target()
 	_height = p.height
 	_hand_target = Vector3(0.181 * lerpf(0.85, 1.18, p.build), 0.363, 0.0) * p.height
@@ -55,6 +77,10 @@ func frame_avatar(p: CharacterParams) -> void:
 	_head_y = (1.0 - 0.178 * p.head_size + extra * 0.5) * p.height
 	_portrait_distance = (1.06 * p.head_size + extra * 2.0) * p.height
 	default_distance = (2.21 + extra * 1.95) * p.height
+	if _portrait_viewport():
+		# Portrait: the bottom sheet covers the lower half of the screen, so
+		# frame wider and let the subject float above it.
+		default_distance *= 1.5
 	_look_target = _target() + pan
 	position = _look_target
 	distance = clampf(_distance() * zoom, min_distance, max_distance)
@@ -135,7 +161,13 @@ func _update_camera() -> void:
 	var offset := Vector3.UP * (default_distance * 0.029 * extra)
 	camera.position = offset + radius * Vector3(cos_pitch * sin(yaw), sin(pitch), cos_pitch * cos(yaw))
 	camera.look_at(global_position + offset, Vector3.UP)
-	camera.h_offset = -0.432 * radius * tan(deg_to_rad(camera.fov * 0.5))
+	if _portrait_viewport():
+		# Centred horizontally; lifted above the bottom sheet.
+		camera.h_offset = 0.0
+		camera.v_offset = -0.52 * radius * tan(deg_to_rad(camera.fov * 0.5))
+	else:
+		camera.h_offset = -0.432 * radius * tan(deg_to_rad(camera.fov * 0.5))
+		camera.v_offset = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -150,6 +182,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			if event.pressed:
+				_user_zoomed = true
 				var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
 				var steps: float = event.factor if event.factor > 0.0 else 1.0
 				distance = clampf(distance * (1.0 - direction * steps * zoom_sensitivity), min_distance, max_distance)
