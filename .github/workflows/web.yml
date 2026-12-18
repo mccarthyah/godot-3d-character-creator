@@ -7,7 +7,7 @@ name: Web demo
 on:
   push:
     branches:
-      - arena/60e10a81-godot-3d-character-creator
+      - main
   workflow_dispatch:
 
 permissions:

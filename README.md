@@ -24,8 +24,14 @@ A browser build is published to GitHub Pages:
 
 `.github/workflows/web.yml` downloads Godot 4.7, exports the `Web` preset from
 `export_presets.cfg` and publishes `build/web` with `actions/deploy-pages`.
-The site rebuilds on every push to this branch; the workflow can also be run
-manually from the Actions tab.
+The site rebuilds on every push to `main`; the workflow can also be run
+manually from the Actions tab. The export is verified before anything is
+published, and the built site is downloadable as a `web-build` artifact on
+each run.
+
+The site uses the character icon in `assets/icon.png` as its web bookmark
+(`config/icon` in `project.godot` + `html/export_icon=true`), so the browser
+tab shows the character instead of the engine's default.
 
 To produce the same bundle locally:
 
