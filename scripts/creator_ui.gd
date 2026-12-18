@@ -55,6 +55,7 @@ var _sprite_dialog: SpriteDialog
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_is_portrait = _viewport_portrait()
 	_build()
 	# Let the sheet's children keep working (press/drag) while unhandled
 	# events bubble to the ScrollContainer, so touch-drag scrolls the sheet.
@@ -216,7 +217,7 @@ func _build_motion_into(container: Control, portrait: bool) -> void:
 	if portrait:
 		# Let the row size to its content so the strip clips and scrolls
 		# instead of squishing buttons.
-		row.custom_minimum_size.y = 44
+		row.custom_minimum_size.y = 50
 		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -242,14 +243,14 @@ func _build_motion_into(container: Control, portrait: bool) -> void:
 			heading.add_theme_color_override("font_color", SECTION_COLOR)
 			heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if portrait:
-				heading.custom_minimum_size = Vector2(0, 44)
+				heading.custom_minimum_size = Vector2(0, 48)
 				heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(heading)
 		var caption := "Stop" if clip.is_empty() else clip.capitalize()
 		var button := _button(caption, _preview.bind(clip))
 		button.name = caption
-		button.custom_minimum_size = Vector2(92, 44) if portrait else Vector2(0, 44)
+		button.custom_minimum_size = Vector2(96, 48) if portrait else Vector2(0, 44)
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
@@ -477,11 +478,11 @@ func _build_footer() -> void:
 	_portrait_views.anchor_right = 1.0
 	_portrait_views.anchor_top = 1.0
 	_portrait_views.anchor_bottom = 1.0
-	_portrait_views.offset_top = -56
+	_portrait_views.offset_top = -62
 	_portrait_views.offset_bottom = -10
 	_portrait_views.offset_left = 12
 	_portrait_views.offset_right = -12
-	_portrait_views.custom_minimum_size.y = 46
+	_portrait_views.custom_minimum_size.y = 50
 	_portrait_views.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_child(_portrait_views)
 	_portrait_views.hide()
@@ -522,8 +523,9 @@ func _apply_layout(portrait: bool) -> void:
 		_margin.add_theme_constant_override("margin_right", 10)
 		_margin.add_theme_constant_override("margin_top", 6)
 		_margin.add_theme_constant_override("margin_bottom", 8)
-		_header_title.add_theme_font_size_override("font_size", 20)
-		_content.add_theme_constant_override("separation", 10)
+		_header_title.add_theme_font_size_override("font_size", 24)
+		_content.add_theme_constant_override("separation", 14)
+		_apply_control_sizing(true)
 		_portrait_views.show()
 		_motion_strip.show()
 		_landscape_views.hide()
@@ -548,6 +550,7 @@ func _apply_layout(portrait: bool) -> void:
 		_margin.add_theme_constant_override("margin_bottom", 14)
 		_header_title.add_theme_font_size_override("font_size", 26)
 		_content.add_theme_constant_override("separation", 12)
+		_apply_control_sizing(false)
 		_portrait_views.hide()
 		_motion_strip.hide()
 		_landscape_views.show()
@@ -556,12 +559,31 @@ func _apply_layout(portrait: bool) -> void:
 
 
 
+# --- Sizing --------------------------------------------------------------
+
+func _apply_control_sizing(portrait: bool) -> void:
+	# Bigger, easier touch targets in portrait; a steady 44 px baseline in
+	# landscape. Re-read on every resize so rotating never leaves stale sizes.
+	var min_h := 48.0 if portrait else 44.0
+	for container in [_margin, _motion_strip, _portrait_views]:
+		_size_children(container, min_h)
+
+
+func _size_children(control: Control, min_h: float) -> void:
+	for child in control.get_children():
+		if child is Button and child.name != "Swatch":
+			child.custom_minimum_size.y = min_h
+		elif child is HSlider or child is ColorPickerButton or child is SpinBox:
+			child.custom_minimum_size.y = min_h
+		_size_children(child, min_h)
+
+
 # --- Control helpers ----------------------------------------------------
 
 func _section(title: String) -> void:
 	var label := Label.new()
 	label.text = title.to_upper()
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 16 if _is_portrait else 14)
 	label.add_theme_color_override("font_color", SECTION_COLOR)
 	_content.add_child(label)
 	_content.add_child(HSeparator.new())
@@ -615,7 +637,8 @@ func _color(title: String, prop: String, swatches: Array[Color]) -> void:
 	var swatch_row := HBoxContainer.new()
 	for swatch in swatches:
 		var chip := Button.new()
-		chip.custom_minimum_size = Vector2(34, 34)
+		chip.name = "Swatch"
+		chip.custom_minimum_size = Vector2(40, 40)
 		chip.tooltip_text = "#%s" % swatch.to_html()
 		chip.add_theme_stylebox_override("normal", _flat(swatch, 6))
 		chip.add_theme_stylebox_override("hover", _flat(swatch.lightened(0.14), 6))
@@ -690,7 +713,7 @@ func _button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.pressed.connect(callable)
-	button.custom_minimum_size.y = 44
+	button.custom_minimum_size.y = 48 if _is_portrait else 44
 	return button
 
 

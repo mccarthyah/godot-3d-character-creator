@@ -52,7 +52,7 @@ func _ready() -> void:
 	body.add_child(scroll)
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 8 if _portrait_screen() else 12)
+	content.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
 	scroll.add_child(content)
 	_label(content, "Eight directions", 18 if _portrait_screen() else 24, Color.WHITE)
 	_label(content, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 13 if _portrait_screen() else 15, ACCENT)
@@ -74,7 +74,7 @@ func _ready() -> void:
 	_custom.max_value = Baker.MAX_PIXELS
 	_custom.value = 96
 	_custom.suffix = "px"
-	_custom.custom_minimum_size.y = 44
+	_custom.custom_minimum_size.y = 48
 	_custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom.value_changed.connect(_describe.unbind(1))
 	_settings.add_child(_custom)
@@ -107,11 +107,11 @@ func _ready() -> void:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(row)
 	_back = Button.new()
-	_back.custom_minimum_size = Vector2(120, 44) if _portrait_screen() else Vector2(128, 44)
+	_back.custom_minimum_size = Vector2(124, 48) if _portrait_screen() else Vector2(128, 48)
 	_back.pressed.connect(_back_pressed)
 	row.add_child(_back)
 	_action = Button.new()
-	_action.custom_minimum_size.y = 44
+	_action.custom_minimum_size.y = 48
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action.pressed.connect(_activate)
 	for state in ["normal", "hover", "pressed"]:
@@ -178,7 +178,7 @@ func _choice(caption: String, options: Array, initial: int) -> OptionButton:
 	_label(_settings, caption, 16, Color("d5dfef"))
 	var choice := OptionButton.new()
 	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice.custom_minimum_size.y = 44
+	choice.custom_minimum_size.y = 48
 	for option in options:
 		choice.add_item(option)
 	choice.select(initial)

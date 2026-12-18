@@ -55,12 +55,14 @@ The layout is re-read from the viewport on every resize, so it always
 refreshes on orientation change, window resizing and mobile chrome showing or
 hiding; the sprite export dialog re-sizes and re-centers itself while open.
 Portrait and landscape controls are deliberately large enough to be useful on
-touch: buttons, sliders and pickers are at least 44 px tall, swatches are 34 px+,
-and the animations strip, Face/Hands/Feet/Full body row and sprite export dialog
-all use the same sizing. All controls remain reachable in portrait: the sheet
-content scrolls, the Face/Hands/Feet/Full body row is pinned at the bottom, and
-every settings row in the sprite export dialog stays reachable since the
-dialog's buttons and progress stay pinned to the bottom.
+touch: buttons, sliders and pickers are 44 px tall in landscape and 48 px in
+portrait, swatches are 40 px+, and the animations strip, Face/Hands/Feet/Full
+body row and sprite export dialog all use the same sizing (re-applied on every
+resize). The bottom sheet is airy — more spacing between sections and a larger
+header — and every control remains reachable in portrait: the sheet content
+scrolls, the Face/Hands/Feet/Full body row is pinned at the bottom, and every
+settings row in the sprite export dialog stays reachable since the dialog's
+buttons and progress stay pinned to the bottom.
 
 To produce the same bundle locally:
 
