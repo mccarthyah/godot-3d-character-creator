@@ -35,6 +35,11 @@ tab shows the character instead of the engine's default.
 
 ## Portrait layout
 
+The project runs with `window/stretch/mode="disabled"`, so the game renders at
+the real screen size instead of a 1280×800 canvas letterboxed with black bars.
+That is what makes the mobile layout reachable: on any phone, the viewport is
+its actual size, and the app reads it on every resize.
+
 When the viewport is taller than it is wide (a phone in portrait orientation,
 e.g. the web demo on a narrow screen), the creator switches to a mobile layout:
 the avatar is framed in the upper half of the screen, and the panel becomes a
