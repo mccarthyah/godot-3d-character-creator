@@ -7,11 +7,21 @@ extends Node3D
 ## radius and the middle/right button pans the rig. All mouse handling is
 ## skipped while the pointer is over the UI panel so sliders keep working.
 
+## Portrait layout constants. The bottom sheet's top edge lives in
+## creator_ui.gd (_apply_layout, portrait branch) — keep both in sync.
+## The character is framed so it fits entirely in the visible area above
+## the sheet, never behind the controls.
+const PORTRAIT_SHEET_TOP := 0.44
+## Maximum on-screen height the whole character may occupy in portrait
+## (fraction of the viewport height). Values above ~0.40 risk the feet
+## dropping behind the bottom sheet.
+const PORTRAIT_FIT_FRACTION := 0.40
+
 @export var default_yaw_deg: float = 19.0
 @export var default_pitch_deg: float = 6.0
 @export var default_distance: float = 3.8
 @export var min_distance: float = 0.58
-@export var max_distance: float = 7.5
+@export var max_distance: float = 11.0
 @export var min_pitch_deg: float = -10.0
 @export var max_pitch_deg: float = 82.0
 @export var orbit_sensitivity: float = 0.0055
@@ -64,6 +74,13 @@ func _portrait_viewport() -> bool:
 	return size.y > size.x
 
 
+func _camera_fov() -> float:
+	var camera := get_node_or_null("Camera") as Camera3D
+	if camera == null:
+		return 33.0
+	return camera.fov
+
+
 func frame_avatar(p: CharacterParams) -> void:
 	var zoom := distance / _distance()
 	if not _user_zoomed:
@@ -78,9 +95,12 @@ func frame_avatar(p: CharacterParams) -> void:
 	_portrait_distance = (1.06 * p.head_size + extra * 2.0) * p.height
 	default_distance = (2.21 + extra * 1.95) * p.height
 	if _portrait_viewport():
-		# Portrait: the bottom sheet covers the lower half of the screen, so
-		# frame wider and let the subject float above it.
+		# Portrait: fit the whole character (feet to crown incl. hat) in the
+		# visible area above the bottom sheet.
 		default_distance *= 1.5
+		var tan_half := tan(deg_to_rad(_camera_fov() * 0.5))
+		var fit_distance := p.height * 1.2 / (2.0 * PORTRAIT_FIT_FRACTION * tan_half)
+		default_distance = maxf(default_distance, fit_distance)
 	_look_target = _target() + pan
 	position = _look_target
 	distance = clampf(_distance() * zoom, min_distance, max_distance)
@@ -162,9 +182,13 @@ func _update_camera() -> void:
 	camera.position = offset + radius * Vector3(cos_pitch * sin(yaw), sin(pitch), cos_pitch * cos(yaw))
 	camera.look_at(global_position + offset, Vector3.UP)
 	if _portrait_viewport():
-		# Centred horizontally; lifted above the bottom sheet.
+		# Centred horizontally; the look target is shifted to the centre of
+		# the visible area above the bottom sheet so the character never
+		# runs behind the controls.
 		camera.h_offset = 0.0
-		camera.v_offset = -0.52 * radius * tan(deg_to_rad(camera.fov * 0.5))
+		var centre := PORTRAIT_SHEET_TOP * 0.5
+		var shift := 0.5 - centre
+		camera.v_offset = -shift * 2.0 * radius * tan(deg_to_rad(camera.fov * 0.5))
 	else:
 		camera.h_offset = -0.432 * radius * tan(deg_to_rad(camera.fov * 0.5))
 		camera.v_offset = 0.0

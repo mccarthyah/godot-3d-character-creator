@@ -503,6 +503,9 @@ func _build_views_row() -> HBoxContainer:
 func _apply_layout(portrait: bool) -> void:
 	_is_portrait = portrait
 	if portrait:
+		# Keep the top edge in sync with PORTRAIT_SHEET_TOP in
+		# camera_controller.gd — the camera must frame the character in the
+		# visible area above this edge.
 		_panel.anchor_left = 0.02
 		_panel.anchor_right = 0.98
 		_panel.anchor_top = 0.44
@@ -580,7 +583,7 @@ func _slider(title: String, min_value: float, max_value: float, step: float, pro
 	slider.min_value = min_value
 	slider.max_value = max_value
 	slider.step = step
-	slider.custom_minimum_size.y = 40
+	slider.custom_minimum_size.y = 44
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value = clampf(float(_params.get(prop)), min_value, max_value)
 	slider.value_changed.connect(_on_slider.bind(prop, fmt, value_label))
@@ -602,7 +605,7 @@ func _color(title: String, prop: String, swatches: Array[Color]) -> void:
 
 	var picker := ColorPickerButton.new()
 	picker.edit_alpha = false
-	picker.custom_minimum_size = Vector2(56, 40)
+	picker.custom_minimum_size = Vector2(56, 44)
 	picker.color = _params.get(prop)
 	picker.color_changed.connect(_on_color.bind(prop))
 	row.add_child(picker)

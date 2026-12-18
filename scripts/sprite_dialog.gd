@@ -41,13 +41,27 @@ func _ready() -> void:
 	background.add_child(body)
 	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16 if _portrait_screen() else 24)
 	body.add_theme_constant_override("separation", 8 if _portrait_screen() else 12)
-	_label(body, "Eight directions", 18 if _portrait_screen() else 24, Color.WHITE)
-	_label(body, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 13 if _portrait_screen() else 15, ACCENT)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.scroll_horizontal_by_default = false
+	scroll.scroll_deadzone = 24
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	body.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 8 if _portrait_screen() else 12)
+	scroll.add_child(content)
+	_label(content, "Eight directions", 18 if _portrait_screen() else 24, Color.WHITE)
+	_label(content, "Transparent PNG sheets  /  Godot SpriteFrames  /  JSON", 13 if _portrait_screen() else 15, ACCENT)
+	_label(content, "Pick an animation set, resolution and angle, then export.", 12, Color("d5dfef"))
 	_settings = GridContainer.new()
 	_settings.columns = 1 if _portrait_screen() else 2
 	_settings.add_theme_constant_override("h_separation", 16 if _portrait_screen() else 28)
 	_settings.add_theme_constant_override("v_separation", 8 if _portrait_screen() else 10)
-	body.add_child(_settings)
+	content.add_child(_settings)
 	_set = _choice("Animation set", SETS.keys(), 0)
 	var presets := []
 	for pixels in SIZES:
@@ -60,22 +74,38 @@ func _ready() -> void:
 	_custom.max_value = Baker.MAX_PIXELS
 	_custom.value = 96
 	_custom.suffix = "px"
-	_custom.custom_minimum_size.y = 40
+	_custom.custom_minimum_size.y = 44
 	_custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom.value_changed.connect(_describe.unbind(1))
 	_settings.add_child(_custom)
 	_fps = _choice("Frame rate", ["12 fps", "16 fps", "24 fps", "30 fps"], 2)
 	_angle = _choice("Camera angle", ["Level  /  0°", "Raised  /  20°", "Overhead  /  35°"], 1)
-	_summary = _label(body, "", 13 if _portrait_screen() else 15, Color("d5dfef"))
+	# Fixed footer: summary, progress and the actions stay pinned to the
+	# bottom of the dialog so they can never be hidden by the settings above.
+	var footer := VBoxContainer.new()
+	footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_theme_constant_override("separation", 8 if _portrait_screen() else 12)
+	body.add_child(footer)
+	var divider := HSeparator.new()
+	divider.add_theme_stylebox_override("separator", _separator())
+	footer.add_child(divider)
+	_summary = Label.new()
+	_summary.add_theme_font_size_override("font_size", 13 if _portrait_screen() else 15)
+	_summary.add_theme_color_override("font_color", Color("d5dfef"))
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(_summary)
 	_progress = ProgressBar.new()
 	_progress.custom_minimum_size.y = 8
 	_progress.show_percentage = false
-	body.add_child(_progress)
+	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(_progress)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10 if _portrait_screen() else 12)
-	body.add_child(row)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(row)
 	_back = Button.new()
 	_back.custom_minimum_size = Vector2(120, 44) if _portrait_screen() else Vector2(128, 44)
 	_back.pressed.connect(_back_pressed)
@@ -90,6 +120,7 @@ func _ready() -> void:
 		style.bg_color = Color("16888d") if state == "hover" else Color("14757c")
 		_action.add_theme_stylebox_override(state, style)
 	row.add_child(_action)
+	_set_content_pass(content)
 	_reset()
 
 
@@ -116,6 +147,22 @@ func _sized() -> Vector2i:
 	var width := mini(540, int(size.x * 0.94))
 	var height := mini(700, int(size.y * 0.94))
 	return Vector2i(width, height)
+
+
+func _set_content_pass(control: Control) -> void:
+	# Let children keep their own touch/press feel while unhandled events
+	# bubble to the ScrollContainer so dragging scrolls the settings area.
+	for child in control.get_children():
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+			_set_content_pass(child)
+
+
+func _separator() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("22354d")
+	box.set_content_margin_all(0.0)
+	return box
 
 
 func _label(parent: Control, text: String, font_size: int, color: Color) -> Label:
