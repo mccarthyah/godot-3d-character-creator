@@ -30,9 +30,17 @@ var _motion_buttons: Dictionary = {}
 var _character: Character = null
 var _params := CharacterParams.new()
 var _panel: PanelContainer
+var _margin: MarginContainer
 var _content: VBoxContainer
 var _main_scroll: ScrollContainer
 var _face_scroll: ScrollContainer
+var _motion_panel: VBoxContainer
+var _motion_strip: ScrollContainer
+var _header_title: Label
+var _hint: Label
+var _landscape_views: HBoxContainer
+var _portrait_views: HBoxContainer
+var _is_portrait := false
 var _suspend := false
 var _value_labels := {}
 var _value_formats := {}
@@ -48,6 +56,30 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build()
+	# Let the sheet's children keep working (press/drag) while unhandled
+	# events bubble to the ScrollContainer, so touch-drag scrolls the sheet.
+	_set_content_pass(_main_scroll)
+	_set_content_pass(_face_scroll)
+	_main_scroll.scroll_deadzone = 40
+	_face_scroll.scroll_deadzone = 40
+	get_viewport().size_changed.connect(_on_viewport_changed)
+	_apply_layout(_viewport_portrait())
+
+
+func _set_content_pass(control: Control) -> void:
+	for child in control.get_children():
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+			_set_content_pass(child)
+
+
+func _viewport_portrait() -> bool:
+	var size := get_viewport().get_visible_rect().size
+	return size.y > size.x
+
+
+func _on_viewport_changed() -> void:
+	_apply_layout(_viewport_portrait())
 
 
 func bind(character: Character) -> void:
@@ -93,15 +125,19 @@ func _build() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	_panel.add_child(margin)
+	_margin = MarginContainer.new()
+	_margin.add_theme_constant_override("margin_left", 18)
+	_margin.add_theme_constant_override("margin_right", 16)
+	_margin.add_theme_constant_override("margin_top", 16)
+	_margin.add_theme_constant_override("margin_bottom", 14)
+	_margin.anchor_left = 0.0
+	_margin.anchor_right = 1.0
+	_margin.anchor_top = 0.0
+	_margin.anchor_bottom = 1.0
+	_panel.add_child(_margin)
 
 	_main_scroll = ScrollContainer.new()
-	margin.add_child(_main_scroll)
+	_margin.add_child(_main_scroll)
 
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 12)
@@ -127,7 +163,7 @@ func _build() -> void:
 	_build_motion_panel()
 	_face_scroll = ScrollContainer.new()
 	_face_scroll.hide()
-	margin.add_child(_face_scroll)
+	_margin.add_child(_face_scroll)
 	var main_content := _content
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 6)
@@ -141,56 +177,113 @@ func _build() -> void:
 
 
 func _build_motion_panel() -> void:
-	var panel := VBoxContainer.new()
-	panel.name = "Animations"
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -183
-	panel.offset_right = -26
-	panel.offset_top = 26
-	panel.add_theme_constant_override("separation", 6)
-	add_child(panel)
+	# Landscape: vertical stack, top-right.
+	_motion_panel = VBoxContainer.new()
+	_motion_panel.name = "Animations"
+	_motion_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_motion_panel.offset_left = -183
+	_motion_panel.offset_right = -26
+	_motion_panel.offset_top = 26
+	_motion_panel.add_theme_constant_override("separation", 6)
+	add_child(_motion_panel)
+	_build_motion_into(_motion_panel, false)
+
+	# Portrait: horizontal scroll strip at the top of the bottom sheet.
+	_motion_strip = ScrollContainer.new()
+	_motion_strip.name = "Animations"
+	_motion_strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_motion_strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_motion_strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_motion_strip.scroll_horizontal_by_default = true
+	_motion_strip.scroll_deadzone = 40
+	_motion_strip.anchor_left = 0.0
+	_motion_strip.anchor_right = 1.0
+	_motion_strip.anchor_top = 0.0
+	_motion_strip.anchor_bottom = 0.0
+	_motion_strip.offset_top = 10
+	_motion_strip.offset_bottom = 64
+	_motion_strip.offset_left = 12
+	_motion_strip.offset_right = -12
+	_motion_strip.custom_minimum_size.y = 54
+	_panel.add_child(_motion_strip)
+	_motion_strip.hide()
+	_build_motion_into(_motion_strip, true)
+
+
+func _build_motion_into(container: Control, portrait: bool) -> void:
+	var row := VBoxContainer.new() if not portrait else HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6 if not portrait else 5)
+	if portrait:
+		# Force overflow so the strip clips its row and scrolls instead of squishing.
+		row.custom_minimum_size.x = 1400
+		row.custom_minimum_size.y = 40
+		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var title := Label.new()
 	title.text = "ANIMATIONS"
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", SECTION_COLOR)
-	panel.add_child(title)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if portrait:
+		# In the horizontal strip the ANIMATIONS caption eats space; the
+		# buttons and FIGHT heading already make the strip read as animations.
+		title.visible = false
+		title.custom_minimum_size = Vector2(0, 0)
+		row.add_child(title)
+	else:
+		title.add_theme_font_size_override("font_size", 14)
+		title.add_theme_color_override("font_color", SECTION_COLOR)
+		row.add_child(title)
 	for i in PREVIEWS.size():
 		var clip: String = PREVIEWS[i]
 		if clip == "fight_idle":
 			var heading := Label.new()
 			heading.text = "FIGHT"
-			heading.add_theme_font_size_override("font_size", 14)
+			heading.add_theme_font_size_override("font_size", 12 if portrait else 14)
 			heading.add_theme_color_override("font_color", SECTION_COLOR)
-			panel.add_child(heading)
+			heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if portrait:
+				heading.custom_minimum_size = Vector2(0, 40)
+				heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(heading)
 		var caption := "Stop" if clip.is_empty() else clip.capitalize()
 		var button := _button(caption, _preview.bind(clip))
 		button.name = caption
-		button.custom_minimum_size = Vector2(0, 38)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size = Vector2(84, 40) if portrait else Vector2(0, 38)
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
+		if portrait:
+			# Let touch-drag on a button scroll the strip; taps still work.
+			button.mouse_filter = Control.MOUSE_FILTER_PASS
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			var color := PRIMARY_COLOR if "pressed" in state else Color("132239")
 			if "hover" in state:
 				color = color.lightened(0.08)
 			var box := _flat(color, 9)
-			box.content_margin_left = 15
+			if not portrait:
+				box.content_margin_left = 15
 			button.add_theme_stylebox_override(state, box)
-		var key := Label.new()
-		key.text = OS.get_keycode_string(SHORTCUTS[i])
-		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		key.add_theme_font_size_override("font_size", 14)
-		key.add_theme_color_override("font_color", TEXT_COLOR)
-		button.add_child(key)
-		key.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-		key.position.x -= 16
-		panel.add_child(button)
-		_motion_buttons[clip] = button
+		if not portrait:
+			var key := Label.new()
+			key.text = OS.get_keycode_string(SHORTCUTS[i])
+			key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			key.add_theme_font_size_override("font_size", 14)
+			key.add_theme_color_override("font_color", TEXT_COLOR)
+			button.add_child(key)
+			key.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+			key.position.x -= 16
+		row.add_child(button)
+		if not _motion_buttons.has(clip):
+			_motion_buttons[clip] = []
+		_motion_buttons[clip].append(button)
+	container.add_child(row)
 
 
 func _show_animation(clip: String) -> void:
 	for key in _motion_buttons:
-		_motion_buttons[key].set_pressed_no_signal(key == clip)
+		for button in _motion_buttons[key]:
+			button.set_pressed_no_signal(key == clip)
 
 
 func _preview(clip: String) -> void:
@@ -210,10 +303,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _build_header() -> void:
-	var title := Label.new()
-	title.text = "Character Creator"
-	title.add_theme_font_size_override("font_size", 26)
-	_content.add_child(title)
+	_header_title = Label.new()
+	_header_title.text = "Character Creator"
+	_header_title.add_theme_font_size_override("font_size", 26)
+	_content.add_child(_header_title)
 
 	var row := HBoxContainer.new()
 	var randomize := _button("Randomize look", Callable(self, "_randomize"))
@@ -362,20 +455,39 @@ func _build_footer() -> void:
 	export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(export_button)
 
-	var hint := Label.new()
-	hint.text = "Drag to orbit  /  Scroll to zoom"
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint.anchor_left = 0.295
-	hint.anchor_top = 0.945
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.add_theme_color_override("font_color", TEXT_COLOR)
-	add_child(hint)
+	_hint = Label.new()
+	_hint.text = "Drag to orbit  /  Scroll to zoom"
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.anchor_left = 0.295
+	_hint.anchor_top = 0.945
+	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.add_theme_color_override("font_color", TEXT_COLOR)
+	add_child(_hint)
 
+	_landscape_views = _build_views_row()
+	_landscape_views.anchor_left = 0.67
+	_landscape_views.anchor_right = 0.98
+	_landscape_views.anchor_top = 0.93
+	_landscape_views.anchor_bottom = 0.98
+	add_child(_landscape_views)
+
+	_portrait_views = _build_views_row()
+	_portrait_views.anchor_left = 0.0
+	_portrait_views.anchor_right = 1.0
+	_portrait_views.anchor_top = 1.0
+	_portrait_views.anchor_bottom = 1.0
+	_portrait_views.offset_top = -46
+	_portrait_views.offset_bottom = -8
+	_portrait_views.offset_left = 12
+	_portrait_views.offset_right = -12
+	_portrait_views.custom_minimum_size.y = 38
+	_portrait_views.mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel.add_child(_portrait_views)
+	_portrait_views.hide()
+
+
+func _build_views_row() -> HBoxContainer:
 	var views := HBoxContainer.new()
-	views.anchor_left = 0.67
-	views.anchor_right = 0.98
-	views.anchor_top = 0.93
-	views.anchor_bottom = 0.98
 	views.add_theme_constant_override("separation", 8)
 	views.add_child(_button("Face", _edit_face))
 	views.add_child(_button("Hands", _inspect_hands))
@@ -383,7 +495,61 @@ func _build_footer() -> void:
 	views.add_child(_button("Full body", reset_view_requested.emit))
 	for button in views.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(views)
+		button.custom_minimum_size.y = 36
+	return views
+
+
+func _apply_layout(portrait: bool) -> void:
+	_is_portrait = portrait
+	if portrait:
+		_panel.anchor_left = 0.02
+		_panel.anchor_right = 0.98
+		_panel.anchor_top = 0.44
+		_panel.anchor_bottom = 0.98
+		_margin.anchor_left = 0.0
+		_margin.anchor_right = 1.0
+		_margin.anchor_top = 0.0
+		_margin.anchor_bottom = 1.0
+		_margin.offset_left = 12
+		_margin.offset_right = -12
+		_margin.offset_top = 74
+		_margin.offset_bottom = -58
+		_margin.add_theme_constant_override("margin_left", 10)
+		_margin.add_theme_constant_override("margin_right", 10)
+		_margin.add_theme_constant_override("margin_top", 6)
+		_margin.add_theme_constant_override("margin_bottom", 8)
+		_header_title.add_theme_font_size_override("font_size", 20)
+		_content.add_theme_constant_override("separation", 10)
+		_portrait_views.show()
+		_motion_strip.show()
+		_landscape_views.hide()
+		_motion_panel.hide()
+		_hint.hide()
+	else:
+		_panel.anchor_left = 0.02
+		_panel.anchor_right = PANEL_RIGHT
+		_panel.anchor_top = 0.02
+		_panel.anchor_bottom = 0.98
+		_margin.anchor_left = 0.0
+		_margin.anchor_right = 1.0
+		_margin.anchor_top = 0.0
+		_margin.anchor_bottom = 1.0
+		_margin.offset_left = 0
+		_margin.offset_right = 0
+		_margin.offset_top = 0
+		_margin.offset_bottom = 0
+		_margin.add_theme_constant_override("margin_left", 18)
+		_margin.add_theme_constant_override("margin_right", 16)
+		_margin.add_theme_constant_override("margin_top", 16)
+		_margin.add_theme_constant_override("margin_bottom", 14)
+		_header_title.add_theme_font_size_override("font_size", 26)
+		_content.add_theme_constant_override("separation", 12)
+		_portrait_views.hide()
+		_motion_strip.hide()
+		_landscape_views.show()
+		_motion_panel.show()
+		_hint.show()
+
 
 
 # --- Control helpers ----------------------------------------------------
