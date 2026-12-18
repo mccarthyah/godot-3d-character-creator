@@ -36,6 +36,20 @@ const PREVIEWS := ["idle", "walk", "jump", "crouch", "wave", "fight_idle"] + Cha
 const SHORTCUTS := [KEY_1, KEY_3, KEY_4, KEY_5, KEY_2, KEY_F, KEY_J, KEY_K, KEY_L, KEY_U,
 	KEY_Z, KEY_X, KEY_C, KEY_0]
 
+# Menu-item scale: every menu control is built at this fraction of its
+# original size. Geometry (panel, sheet, camera, separations, columns)
+# is intentionally left untouched.
+const MENU_SCALE := 0.65
+
+
+func _menu_size(value: float) -> float:
+	return value * MENU_SCALE
+
+
+func _menu_font(value: int) -> int:
+	return maxi(1, int(roundf(value * MENU_SCALE)))
+
+
 var _motion_buttons: Dictionary = {}
 var _character: Character = null
 var _params := CharacterParams.new()
@@ -164,7 +178,7 @@ func _build_header(shell: VBoxContainer) -> void:
 	_header_bar.add_child(title_row)
 	_header_title = Label.new()
 	_header_title.text = "Character Studio"
-	_header_title.add_theme_font_size_override("font_size", 19)
+	_header_title.add_theme_font_size_override("font_size", _menu_font(19))
 	_header_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_header_title)
 	_tools_button = _button("Tools", _toggle_tools)
@@ -233,7 +247,7 @@ func _build_footer(shell: VBoxContainer) -> void:
 	_hint.text = "Drag to orbit  /  Scroll to zoom"
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.anchor_top = 0.945
-	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.add_theme_font_size_override("font_size", _menu_font(14))
 	_hint.add_theme_color_override("font_color", TEXT_COLOR)
 	add_child(_hint)
 
@@ -365,7 +379,7 @@ func _build_cell_head(cell: VBoxContainer, title: String, prop: String) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", _menu_font(16))
 	label.add_theme_color_override("font_color", TEXT_COLOR)
 	head.add_child(label)
 	var prev := _mini_button("<", _cycle.bind(prop, -1))
@@ -380,7 +394,7 @@ func _build_cell_head(cell: VBoxContainer, title: String, prop: String) -> void:
 func _mini_button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(44, 44)
+	button.custom_minimum_size = Vector2(_menu_size(44), _menu_size(44))
 	button.pressed.connect(callable)
 	button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
 	button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
@@ -419,9 +433,9 @@ func _build_motion_page(box: VBoxContainer) -> void:
 			var heading := Label.new()
 			heading.text = "FIGHT"
 			heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			heading.add_theme_font_size_override("font_size", 13 if _is_portrait else 14)
+			heading.add_theme_font_size_override("font_size", _menu_font(13 if _is_portrait else 14))
 			heading.add_theme_color_override("font_color", SECTION_COLOR)
-			heading.custom_minimum_size.y = 30
+			heading.custom_minimum_size.y = _menu_size(30)
 			box.add_child(heading)
 		var caption := "Stop" if clip.is_empty() else clip.capitalize()
 		var button := _button(caption, _preview.bind(clip))
@@ -440,7 +454,7 @@ func _build_motion_page(box: VBoxContainer) -> void:
 		var key := Label.new()
 		key.text = OS.get_keycode_string(SHORTCUTS[i])
 		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		key.add_theme_font_size_override("font_size", 14)
+		key.add_theme_font_size_override("font_size", _menu_font(14))
 		key.add_theme_color_override("font_color", TEXT_COLOR)
 		button.add_child(key)
 		key.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -719,16 +733,16 @@ func _apply_layout(portrait: bool) -> void:
 		action.text = ["Random", "Reset", "Layout", "Preview"][i]
 		if i == 2:
 			action.disabled = vp_size.y < 520.0
-		action.custom_minimum_size = Vector2(0, 44)
-		action.add_theme_font_size_override("font_size", 20 if portrait else 16)
+		action.custom_minimum_size = Vector2(0, _menu_size(44))
+		action.add_theme_font_size_override("font_size", _menu_font(20 if portrait else 16))
 	_nav.columns = 3 if portrait or panel_width < 450.0 else 5
 	for tab in _tab_buttons:
-		tab.custom_minimum_size = Vector2(0, 44)
-		tab.add_theme_font_size_override("font_size", 20 if portrait else 16)
+		tab.custom_minimum_size = Vector2(0, _menu_size(44))
+		tab.add_theme_font_size_override("font_size", _menu_font(20 if portrait else 16))
 	for swatch_row in _swatch_rows:
 		swatch_row.columns = 4 if portrait else (5 if compact else 8)
 	for chip in _swatch_chips:
-		chip.custom_minimum_size = Vector2(0, 44)
+		chip.custom_minimum_size = Vector2(0, _menu_size(44))
 	for title in _pages:
 		var content: VBoxContainer = _pages[title]
 		var scroll := content.get_parent() as ScrollContainer
@@ -743,9 +757,9 @@ func _apply_layout(portrait: bool) -> void:
 	for i in _portrait_views.get_child_count():
 		var view_btn := _portrait_views.get_child(i) as Button
 		view_btn.text = ["Face", "Hands", "Feet", "Full"][i]
-		view_btn.add_theme_font_size_override("font_size", 18 if portrait else 15)
+		view_btn.add_theme_font_size_override("font_size", _menu_font(18 if portrait else 15))
 		view_btn.clip_text = true
-		view_btn.custom_minimum_size.x = 44
+		view_btn.custom_minimum_size.x = _menu_size(44)
 	view_changed.emit()
 
 
@@ -764,7 +778,7 @@ func _close_tools() -> void:
 func _apply_control_sizing(portrait: bool) -> void:
 	# Bigger, easier touch targets in portrait; a steady baseline in
 	# landscape. Re-read on every resize so rotating never leaves stale sizes.
-	var min_h := 56.0 if portrait else 44.0
+	var min_h := _menu_size(56.0 if portrait else 44.0)
 	_size_children(_panel, min_h, portrait)
 	_size_children(_landscape_views, min_h, portrait)
 	_size_children(_portrait_views, min_h, portrait)
@@ -778,13 +792,13 @@ func _size_children(control: Control, min_h: float, portrait: bool) -> void:
 			if not child.has_meta("original_font_size"):
 				child.set_meta("original_font_size", child.get_theme_font_size("font_size"))
 			var original := int(child.get_meta("original_font_size"))
-			child.add_theme_font_size_override("font_size", maxi(original, 20) if portrait else original)
+			child.add_theme_font_size_override("font_size", maxi(original, _menu_font(20)) if portrait else original)
 		if child is Button or child is HSlider or child is SpinBox:
 			child.custom_minimum_size.y = min_h
 		if child is OptionButton:
 			var popup: PopupMenu = child.get_popup()
-			popup.add_theme_font_size_override("font_size", 21 if portrait else 16)
-			popup.add_theme_constant_override("v_separation", 18 if portrait else 6)
+			popup.add_theme_font_size_override("font_size", _menu_font(21 if portrait else 16))
+			popup.add_theme_constant_override("v_separation", 12 if portrait else 4)
 		_size_children(child, min_h, portrait)
 
 
@@ -854,15 +868,15 @@ func _flat(color: Color, radius: float) -> StyleBoxFlat:
 
 
 func _style_control(c: Control, min_h: float, font_sz: int = 18) -> void:
-	c.custom_minimum_size.y = maxf(c.custom_minimum_size.y, min_h)
+	c.custom_minimum_size.y = maxf(c.custom_minimum_size.y, _menu_size(min_h))
 	if font_sz > 0:
-		c.add_theme_font_size_override("font_size", font_sz)
+		c.add_theme_font_size_override("font_size", _menu_font(font_sz))
 
 
 func _section(box: VBoxContainer, title: String) -> void:
 	var label := Label.new()
 	label.text = title.to_upper()
-	label.add_theme_font_size_override("font_size", 16 if _is_portrait else 14)
+	label.add_theme_font_size_override("font_size", _menu_font(16 if _is_portrait else 14))
 	label.add_theme_color_override("font_color", SECTION_COLOR)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(label)
@@ -879,14 +893,14 @@ func _slider(box: VBoxContainer, title: String, min_value: float, max_value: flo
 	row.add_child(label)
 	var value_label := Label.new()
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	value_label.custom_minimum_size = Vector2(66, 0)
+	value_label.custom_minimum_size = Vector2(_menu_size(66), 0)
 	value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(value_label)
 	var slider := HSlider.new()
 	slider.min_value = min_value
 	slider.max_value = max_value
 	slider.step = step
-	slider.custom_minimum_size.y = 52
+	slider.custom_minimum_size.y = _menu_size(52)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value = clampf(float(_params.get(prop)), min_value, max_value)
 	slider.value_changed.connect(_on_slider.bind(prop, fmt, value_label))
@@ -902,11 +916,11 @@ func _color(box: VBoxContainer, title: String, prop: String, swatches: Array[Col
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size = Vector2(96, 0)
+	label.custom_minimum_size = Vector2(_menu_size(96), 0)
 	row.add_child(label)
 	var picker := ColorPickerButton.new()
 	picker.edit_alpha = false
-	picker.custom_minimum_size = Vector2(56, 44)
+	picker.custom_minimum_size = Vector2(_menu_size(56), _menu_size(44))
 	picker.color = _params.get(prop)
 	picker.color_changed.connect(_on_color.bind(prop))
 	row.add_child(picker)
@@ -921,7 +935,7 @@ func _color(box: VBoxContainer, title: String, prop: String, swatches: Array[Col
 	for swatch in swatches:
 		var chip := Button.new()
 		chip.name = "Swatch"
-		chip.custom_minimum_size = Vector2(0, 40)
+		chip.custom_minimum_size = Vector2(0, _menu_size(40))
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.tooltip_text = "#%s" % swatch.to_html()
 		chip.add_theme_stylebox_override("normal", _flat(swatch, 6))
@@ -937,7 +951,7 @@ func _wardrobe_row(box: Control, title: String, prop: String, catalog: Dictionar
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size.x = 57
+	label.custom_minimum_size.x = _menu_size(57)
 	row.add_child(label)
 	var values: Array[String] = []
 	values.assign(catalog.keys())
@@ -954,7 +968,7 @@ func _wardrobe_row(box: Control, title: String, prop: String, catalog: Dictionar
 	var prev := _button("<", _cycle.bind(prop, -1))
 	var next := _button(">", _cycle.bind(prop, 1))
 	for button in [prev, next]:
-		button.custom_minimum_size = Vector2(40, 48) if _is_portrait else Vector2(38, 44)
+		button.custom_minimum_size = Vector2(_menu_size(40), _menu_size(48)) if _is_portrait else Vector2(_menu_size(38), _menu_size(44))
 		button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
 		button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
 	prev.tooltip_text = "Previous " + title.to_lower()
@@ -977,7 +991,7 @@ func _option(box: Control, title: String, prop: String, labels: Array[String], v
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size = Vector2(96, 0)
+	label.custom_minimum_size = Vector2(_menu_size(96), 0)
 	row.add_child(label)
 	var option := OptionButton.new()
 	option.fit_to_longest_item = false
@@ -999,9 +1013,9 @@ func _option(box: Control, title: String, prop: String, labels: Array[String], v
 func _button(text: String, callable: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", _menu_font(16))
 	button.pressed.connect(callable)
-	button.custom_minimum_size.y = 48 if _is_portrait else 44
+	button.custom_minimum_size.y = _menu_size(48 if _is_portrait else 44)
 	return button
 
 
