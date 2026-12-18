@@ -7,16 +7,6 @@ extends Node3D
 ## radius and the middle/right button pans the rig. All mouse handling is
 ## skipped while the pointer is over the UI panel so sliders keep working.
 
-## Portrait layout constants. The bottom sheet's top edge lives in
-## creator_ui.gd (_apply_layout, portrait branch) — keep both in sync.
-## The character is framed so it fits entirely in the visible area above
-## the sheet, never behind the controls.
-const PORTRAIT_SHEET_TOP := 0.44
-## Maximum on-screen height the whole character may occupy in portrait
-## (fraction of the viewport height). Values above ~0.40 risk the feet
-## dropping behind the bottom sheet.
-const PORTRAIT_FIT_FRACTION := 0.40
-
 @export var default_yaw_deg: float = 19.0
 @export var default_pitch_deg: float = 6.0
 @export var default_distance: float = 3.8
@@ -33,6 +23,7 @@ var yaw: float = 0.0
 var pitch: float = 0.0
 var distance: float = 3.8
 var _look_target := Vector3(0.0, 1.02, 0.0)
+var _panel: Control = null
 enum View { BODY, FACE, HANDS, FEET }
 var _view := View.BODY
 var _height := 1.78
@@ -81,6 +72,36 @@ func _camera_fov() -> float:
 	return camera.fov
 
 
+func set_panel(panel: Control) -> void:
+	_panel = panel
+
+
+func update_now() -> void:
+	_update_camera()
+
+
+func _panel_fraction() -> float:
+	# Fraction of the viewport covered by the panel on the relevant axis.
+	# Returns 0 in preview mode (panel hidden). Layout contract is owned by
+	# the UI (CreatorUI.SHEET_HEIGHT_FRAC / PANEL_WIDTH_FRAC) — read it here,
+	# never panel.size, so framing is right on the first frame.
+	if _panel == null or not _panel.visible:
+		return 0.0
+	var vp_size := get_viewport().get_visible_rect().size
+	if _portrait_viewport():
+		return CreatorUI.SHEET_HEIGHT_FRAC
+	if vp_size.x <= 0:
+		return 0.0
+	return minf(vp_size.x * CreatorUI.PANEL_WIDTH_FRAC, CreatorUI.PANEL_WIDTH_MAX) / vp_size.x
+
+
+func _sheet_fraction() -> float:
+	if _panel == null or not _panel.visible:
+		# Preview mode: the full viewport is available.
+		return 0.0
+	return CreatorUI.SHEET_HEIGHT_FRAC
+
+
 func frame_avatar(p: CharacterParams) -> void:
 	var zoom := distance / _distance()
 	if not _user_zoomed:
@@ -97,10 +118,11 @@ func frame_avatar(p: CharacterParams) -> void:
 	if _portrait_viewport():
 		# Portrait: fit the whole character (feet to crown incl. hat) in the
 		# visible area above the bottom sheet.
-		default_distance *= 1.5
+		var sheet_fraction := _sheet_fraction()
+		var fit_fraction := (1.0 - sheet_fraction) - 0.06
 		var tan_half := tan(deg_to_rad(_camera_fov() * 0.5))
-		var fit_distance := p.height * 1.2 / (2.0 * PORTRAIT_FIT_FRACTION * tan_half)
-		default_distance = maxf(default_distance, fit_distance)
+		var fit_distance := p.height * 1.2 / (2.0 * fit_fraction * tan_half)
+		default_distance = maxf(default_distance * 1.5, fit_distance)
 	_look_target = _target() + pan
 	position = _look_target
 	distance = clampf(_distance() * zoom, min_distance, max_distance)
@@ -181,16 +203,22 @@ func _update_camera() -> void:
 	var offset := Vector3.UP * (default_distance * 0.029 * extra)
 	camera.position = offset + radius * Vector3(cos_pitch * sin(yaw), sin(pitch), cos_pitch * cos(yaw))
 	camera.look_at(global_position + offset, Vector3.UP)
+	var tan_half := tan(deg_to_rad(camera.fov * 0.5))
+	var vp_size := get_viewport().get_visible_rect().size
 	if _portrait_viewport():
-		# Centred horizontally; the look target is shifted to the centre of
-		# the visible area above the bottom sheet so the character never
-		# runs behind the controls.
+		# Centred horizontally; the look target is shifted so the character
+		# sits centred in the visible area above the bottom sheet.
+		var half_h := radius * tan_half
 		camera.h_offset = 0.0
-		var centre := PORTRAIT_SHEET_TOP * 0.5
-		var shift := 0.5 - centre
-		camera.v_offset = -shift * 2.0 * radius * tan(deg_to_rad(camera.fov * 0.5))
+		if _panel != null and _panel.visible:
+			camera.v_offset = -_sheet_fraction() * half_h
+		else:
+			camera.v_offset = 0.0
 	else:
-		camera.h_offset = -0.432 * radius * tan(deg_to_rad(camera.fov * 0.5))
+		# The side panel covers the left part of the viewport; shift the
+		# character into the open right area.
+		var half_w := radius * tan_half * (vp_size.x / vp_size.y if vp_size.y > 0 else 1.0)
+		camera.h_offset = -_panel_fraction() * half_w
 		camera.v_offset = 0.0
 
 
