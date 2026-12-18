@@ -11,7 +11,7 @@ extends Node3D
 @export var default_pitch_deg: float = 6.0
 @export var default_distance: float = 3.8
 @export var min_distance: float = 0.58
-@export var max_distance: float = 11.0
+@export var max_distance: float = 20.0
 @export var min_pitch_deg: float = -10.0
 @export var max_pitch_deg: float = 82.0
 @export var orbit_sensitivity: float = 0.0055
@@ -120,13 +120,13 @@ func frame_avatar(p: CharacterParams) -> void:
 	var extra := CharacterParams.Wardrobe.clearance(p.hat) * 0.15 * p.head_size
 	look_target_y = (0.498 + extra * 0.5) * p.height
 	_head_y = (1.0 - 0.178 * p.head_size + extra * 0.5) * p.height
-	_portrait_distance = (1.06 * p.head_size + extra * 2.0) * p.height
-	default_distance = (2.21 + extra * 1.95) * p.height
+	_portrait_distance = (1.35 * p.head_size + extra * 2.0) * p.height
+	default_distance = (2.73 + extra * 1.95) * p.height
 	if _portrait_viewport():
 		# Portrait: fit the whole character (feet to crown incl. hat) in the
 		# visible area above the bottom sheet.
 		var sheet_fraction := _sheet_fraction()
-		var fit_fraction := maxf(0.2, (1.0 - sheet_fraction) - 0.04)
+		var fit_fraction := maxf(0.2, (1.0 - sheet_fraction) - 0.10)
 		var tan_half := tan(deg_to_rad(_camera_fov() * 0.5))
 		var fit_distance := p.height * 1.2 / (2.0 * fit_fraction * tan_half)
 		default_distance = maxf(default_distance, fit_distance)
@@ -185,8 +185,8 @@ func _target() -> Vector3:
 func _distance() -> float:
 	match _view:
 		View.FACE: return _portrait_distance
-		View.HANDS: return 0.48 * _height
-		View.FEET: return 0.66 * _height
+		View.HANDS: return 0.60 * _height
+		View.FEET: return 0.85 * _height
 	return default_distance
 
 
