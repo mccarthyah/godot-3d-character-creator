@@ -316,13 +316,13 @@ func _new_selector_grid() -> GridContainer:
 func _wardrobe_selectors(grid: GridContainer, portrait: bool) -> void:
 	grid.columns = 1
 	if portrait:
-		_wardrobe_cell(grid, "Hat", "hat", Wardrobe.HATS)
-		_wardrobe_cell(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
-		_wardrobe_cell(grid, "Cape", "cape", Wardrobe.CAPES)
-		_wardrobe_cell(grid, "Shoes", "footwear", Wardrobe.FOOTWEAR)
-		_wardrobe_cell(grid, "Gloves", "gloves", Wardrobe.GLOVES)
-		_wardrobe_cell(grid, "Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
-		_eyewear_cell(grid)
+		_wardrobe_row_bare(grid, "Hat", "hat", Wardrobe.HATS)
+		_wardrobe_row_bare(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
+		_wardrobe_row_bare(grid, "Cape", "cape", Wardrobe.CAPES)
+		_wardrobe_row_bare(grid, "Shoes", "footwear", Wardrobe.FOOTWEAR)
+		_wardrobe_row_bare(grid, "Gloves", "gloves", Wardrobe.GLOVES)
+		_wardrobe_row_bare(grid, "Beard", "facial_hair", Wardrobe.FACIAL_HAIR)
+		_eyewear_row_bare(grid)
 	else:
 		_wardrobe_row(grid, "Hat", "hat", Wardrobe.HATS)
 		_wardrobe_row(grid, "Outfit", "outfit", Wardrobe.OUTFITS)
@@ -333,72 +333,40 @@ func _wardrobe_selectors(grid: GridContainer, portrait: bool) -> void:
 		_option(grid, "Eyewear", "accessory", ["None", "Glasses"], ["none", "glasses"])
 
 
-func _wardrobe_cell(box: GridContainer, title: String, prop: String, catalog: Dictionary) -> void:
+func _wardrobe_row_bare(box: GridContainer, title: String, prop: String, catalog: Dictionary) -> void:
 	var values: Array[String] = []
 	values.assign(catalog.keys())
-	var cell := VBoxContainer.new()
-	cell.add_theme_constant_override("separation", 5)
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_build_cell_head(cell, title, prop)
-	var option := _option_button(prop, values)
+	var labels: Array[String] = []
 	for id in values:
-		option.add_item(catalog[id])
-	var index := values.find(_params.get(prop))
-	if index >= 0:
-		option.select(index)
-	cell.add_child(option)
-	box.add_child(cell)
-	_options[prop] = {"button": option, "values": values}
+		labels.append(catalog[id])
+	_wardrobe_bare_row(box, title, prop, values, labels)
 
 
-func _eyewear_cell(box: GridContainer) -> void:
-	var values: Array[String] = ["none", "glasses"]
-	var labels: Array[String] = ["None", "Glasses"]
-	var cell := VBoxContainer.new()
-	cell.add_theme_constant_override("separation", 5)
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_build_cell_head(cell, "Eyewear", "accessory")
-	var option := _option_button("accessory", values)
-	for i in labels.size():
-		option.add_item(labels[i], i)
-	var index := values.find(_params.get("accessory"))
-	if index >= 0:
-		option.select(index)
-	cell.add_child(option)
-	box.add_child(cell)
-	_options["accessory"] = {"button": option, "values": values}
+func _eyewear_row_bare(box: GridContainer) -> void:
+	_wardrobe_bare_row(box, "Eyewear", "accessory", ["none", "glasses"], ["None", "Glasses"])
 
 
-func _build_cell_head(cell: VBoxContainer, title: String, prop: String) -> void:
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_STOP
-	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_theme_constant_override("separation", 4)
+func _wardrobe_bare_row(box: GridContainer, title: String, prop: String, values: Array[String], labels: Array[String]) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = title
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.custom_minimum_size.x = _menu_size(57)
 	label.add_theme_font_size_override("font_size", _menu_font(16))
 	label.add_theme_color_override("font_color", TEXT_COLOR)
-	head.add_child(label)
-	var prev := _mini_button("<", _cycle.bind(prop, -1))
-	var next := _mini_button(">", _cycle.bind(prop, 1))
-	prev.tooltip_text = "Previous " + title.to_lower()
-	next.tooltip_text = "Next " + title.to_lower()
-	head.add_child(prev)
-	head.add_child(next)
-	cell.add_child(head)
-
-
-func _mini_button(text: String, callable: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(_menu_size(44), _menu_size(44))
-	button.pressed.connect(callable)
-	button.add_theme_stylebox_override("normal", _flat(Color("223550"), 6))
-	button.add_theme_stylebox_override("hover", _flat(PRIMARY_HOVER, 6))
-	return button
+	row.add_child(label)
+	var option := _option_button(prop, values)
+	for i in values.size():
+		option.add_item(labels[i], i)
+	var index := values.find(_params.get(prop))
+	if index >= 0:
+		option.select(index)
+	row.add_child(option)
+	box.add_child(row)
+	_options[prop] = {"button": option, "values": values}
 
 
 func _option_button(prop: String, values: Array[String]) -> OptionButton:
